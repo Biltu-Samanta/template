@@ -13,6 +13,12 @@ import {
   buildVintageCassette,
   buildVinylSleeve,
 } from "./custom-presets";
+import {
+  buildComicCover,
+  buildDevReceipt,
+  buildTravelPassport,
+  buildVintagePostcard,
+} from "./artifact-presets";
 
 const MONO = FONT_OPTIONS[0].value;
 const SANS = FONT_OPTIONS[1].value;
@@ -32,6 +38,10 @@ export type PresetKey =
   | "vinyl-sleeve"
   | "polaroid-deck"
   | "metro-pass"
+  | "passport-visa"
+  | "dev-receipt"
+  | "vintage-postcard"
+  | "manga-issue"
   | "blank";
 
 function base(
@@ -479,6 +489,10 @@ export function buildAtomicPreset(presetKey: PresetKey): SceneDocument {
   if (presetKey === "vinyl-sleeve") return buildVinylSleeve();
   if (presetKey === "polaroid-deck") return buildPolaroidDeck();
   if (presetKey === "metro-pass") return buildMetroPass();
+  if (presetKey === "passport-visa") return buildTravelPassport();
+  if (presetKey === "dev-receipt") return buildDevReceipt();
+  if (presetKey === "vintage-postcard") return buildVintagePostcard();
+  if (presetKey === "manga-issue") return buildComicCover();
 
   if (presetKey === "blank") {
     return {

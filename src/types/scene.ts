@@ -49,6 +49,7 @@ export interface BaseNode {
   id: string;
   type: NodeType;
   name: string;
+  groupId?: string;
   x: number;
   y: number;
   width: number;

@@ -343,23 +343,23 @@ export function buildPolaroidDeck(): SceneDocument {
       globalAnimationSpeed: 1,
     },
     nodes: [
-      // Pinned Polaroid Card (tilted gently -3°)
-      { ...base("pol-frame", "Polaroid Frame", 46, 48, 250, 304, { borderRadius: 4, fill: solidFill(paper), borderColor: "#e7e5e4", borderWidth: 1, rotation: -3 }), type: "shape", shapeKind: "rect" },
-      { ...base("pol-tape", "Masking Tape", 128, 34, 88, 22, { borderRadius: 2, fill: solidFill("#fde68a"), opacity: 0.78, rotation: -4 }), type: "shape", shapeKind: "rect" },
-      { ...base("pol-av", "Polaroid Photo", 62, 64, 218, 218, { borderRadius: 2, borderColor: "#d6d3d1", borderWidth: 1, fill: solidFill("#292524"), rotation: -3 }), type: "image", sourceMode: "github_avatar", customDataUri: null, objectFit: "cover", altText: "Snapshot", showReticles: false },
-      txt("pol-cap", "Handwritten Caption", "{{displayName}}  ·  2027", 58, 294, 226, 36, { font: SERIF, size: 17, weight: 700, color: ink, align: "center", rotation: -3 }),
-      // Sticky Notes KPI Grid!
-      { ...base("pol-n1", "Yellow Sticky Note", 336, 54, 152, 134, { borderRadius: 4, fill: solidFill("#fef08a"), rotation: 2 }), type: "shape", shapeKind: "rect" },
-      txt("pol-n1t", "Note 1 Text", "COMMITS\n{{contributions}}\n({{activeDays}} active)", 344, 72, 136, 98, { font: MONO, size: 14, weight: 800, color: "#422006", align: "center", lh: 1.5, rotation: 2 }),
-      { ...base("pol-n2", "Mint Sticky Note", 506, 48, 152, 134, { borderRadius: 4, fill: solidFill("#a7f3d0"), rotation: -2 }), type: "shape", shapeKind: "rect" },
-      txt("pol-n2t", "Note 2 Text", "REPOS\n{{repos}}\n({{ownRepos}} own)", 514, 66, 136, 98, { font: MONO, size: 14, weight: 800, color: "#064e3b", align: "center", lh: 1.5, rotation: -2 }),
-      { ...base("pol-n3", "Pink Sticky Note", 676, 58, 146, 134, { borderRadius: 4, fill: solidFill("#fbcfe8"), rotation: 3 }), type: "shape", shapeKind: "rect" },
-      txt("pol-n3t", "Note 3 Text", "STREAK\n{{bestStreak}}\n{{stars}}★ stars", 682, 76, 134, 98, { font: MONO, size: 14, weight: 800, color: "#831843", align: "center", lh: 1.5, rotation: 3 }),
-      // Paper Bio Index Card
-      { ...base("pol-bio-card", "Index Card", 336, 212, 486, 136, { borderRadius: 6, fill: solidFill("#fffbeb"), borderColor: "#e7e5e4", borderWidth: 1 }), type: "shape", shapeKind: "rect" },
-      { ...base("pol-bio-tape", "Tape Strip", 538, 200, 82, 18, { borderRadius: 2, fill: solidFill(tape), opacity: 0.72, rotation: 2 }), type: "shape", shapeKind: "rect" },
-      txt("pol-bio-h", "Index Header", "DEVELOPER NOTE  ·  {{handle}}", 360, 232, 438, 20, { font: MONO, size: 10.5, weight: 800, color: "#b45309", tracking: 0.7 }),
-      txt("pol-bio-b", "Index Body", "{{bio}}\nBuilding with {{langs}}.", 360, 258, 438, 72, { font: SERIF, size: 15, weight: 400, color: ink, lh: 1.5 }),
+      // Pinned Polaroid Card (grouped so frame, tape, photo & caption move TOGETHER!)
+      { ...base("pol-frame", "Polaroid Frame", 46, 48, 250, 304, { borderRadius: 4, fill: solidFill(paper), borderColor: "#e7e5e4", borderWidth: 1, rotation: -3 }), groupId: "grp-polaroid", type: "shape", shapeKind: "rect" },
+      { ...base("pol-tape", "Masking Tape", 128, 34, 88, 22, { borderRadius: 2, fill: solidFill("#fde68a"), opacity: 0.78, rotation: -4 }), groupId: "grp-polaroid", type: "shape", shapeKind: "rect" },
+      { ...base("pol-av", "Polaroid Photo", 62, 64, 218, 218, { borderRadius: 2, borderColor: "#d6d3d1", borderWidth: 1, fill: solidFill("#292524"), rotation: -3 }), groupId: "grp-polaroid", type: "image", sourceMode: "github_avatar", customDataUri: null, objectFit: "cover", altText: "Snapshot", showReticles: false },
+      { ...txt("pol-cap", "Handwritten Caption", "{{displayName}}  ·  2027", 58, 294, 226, 36, { font: SERIF, size: 17, weight: 700, color: ink, align: "center", rotation: -3 }), groupId: "grp-polaroid" },
+      // Sticky Notes KPI Grid (each sticky note + text grouped together!)
+      { ...base("pol-n1", "Yellow Sticky Note", 336, 54, 152, 134, { borderRadius: 4, fill: solidFill("#fef08a"), rotation: 2 }), groupId: "grp-note1", type: "shape", shapeKind: "rect" },
+      { ...txt("pol-n1t", "Note 1 Text", "COMMITS\n{{contributions}}\n({{activeDays}} active)", 344, 72, 136, 98, { font: MONO, size: 14, weight: 800, color: "#422006", align: "center", lh: 1.5, rotation: 2 }), groupId: "grp-note1" },
+      { ...base("pol-n2", "Mint Sticky Note", 506, 48, 152, 134, { borderRadius: 4, fill: solidFill("#a7f3d0"), rotation: -2 }), groupId: "grp-note2", type: "shape", shapeKind: "rect" },
+      { ...txt("pol-n2t", "Note 2 Text", "REPOS\n{{repos}}\n({{ownRepos}} own)", 514, 66, 136, 98, { font: MONO, size: 14, weight: 800, color: "#064e3b", align: "center", lh: 1.5, rotation: -2 }), groupId: "grp-note2" },
+      { ...base("pol-n3", "Pink Sticky Note", 676, 58, 146, 134, { borderRadius: 4, fill: solidFill("#fbcfe8"), rotation: 3 }), groupId: "grp-note3", type: "shape", shapeKind: "rect" },
+      { ...txt("pol-n3t", "Note 3 Text", "STREAK\n{{bestStreak}}\n{{stars}}★ stars", 682, 76, 134, 98, { font: MONO, size: 14, weight: 800, color: "#831843", align: "center", lh: 1.5, rotation: 3 }), groupId: "grp-note3" },
+      // Paper Bio Index Card (grouped!)
+      { ...base("pol-bio-card", "Index Card", 336, 212, 486, 136, { borderRadius: 6, fill: solidFill("#fffbeb"), borderColor: "#e7e5e4", borderWidth: 1 }), groupId: "grp-bio", type: "shape", shapeKind: "rect" },
+      { ...base("pol-bio-tape", "Tape Strip", 538, 200, 82, 18, { borderRadius: 2, fill: solidFill(tape), opacity: 0.72, rotation: 2 }), groupId: "grp-bio", type: "shape", shapeKind: "rect" },
+      { ...txt("pol-bio-h", "Index Header", "DEVELOPER NOTE  ·  {{handle}}", 360, 232, 438, 20, { font: MONO, size: 10.5, weight: 800, color: "#b45309", tracking: 0.7 }), groupId: "grp-bio" },
+      { ...txt("pol-bio-b", "Index Body", "{{bio}}\nBuilding with {{langs}}.", 360, 258, 438, 72, { font: SERIF, size: 15, weight: 400, color: ink, lh: 1.5 }), groupId: "grp-bio" },
       // Pinned projects
       txt("pol-ph", "Pinboard Header", "PINNED BUILDS  //  LATEST SNAPSHOTS", 46, 386, 420, 22, { font: MONO, size: 11, weight: 800, color: "#fde68a", tracking: 0.8 }),
       ...[0, 1].map((idx) => ({

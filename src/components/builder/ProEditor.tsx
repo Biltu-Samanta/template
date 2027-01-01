@@ -18,6 +18,9 @@ import {
   Lock,
   Maximize2,
   Minus,
+  Monitor,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pause,
   Play,
   Plus,
@@ -50,6 +53,7 @@ import { buildAtomicPreset } from "@/lib/scene-presets";
 import { ReadmeExportModal } from "@/components/ReadmeExportModal";
 import { ContextualToolbar } from "./ContextualToolbar";
 import { ProInspector } from "./ProInspector";
+import { SimpleStudioPanel, type ThemeShuffle } from "./SimpleStudioPanel";
 
 type ResizeHandle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 
@@ -351,10 +355,15 @@ export function ProEditor({
   const [history, setHistory] = useState<SceneDocument[]>([]);
   const [future, setFuture] = useState<SceneDocument[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [isolatedNodeId, setIsolatedNodeId] = useState<string | null>(null);
   const [editingTextId, setEditingTextId] = useState<string | null>(null);
-  const [leftTab, setLeftTab] = useState<"elements" | "logos" | "templates" | "layers">("elements");
+  const [leftTab, setLeftTab] = useState<"elements" | "logos" | "templates" | "layers">("templates");
+  const [drawerOpen, setDrawerOpen] = useState(true);
+  const [editorMode, setEditorMode] = useState<"simple" | "pro">("simple");
   const [searchQuery, setSearchQuery] = useState("");
   const [inspectorTab, setInspectorTab] = useState<"design" | "animate" | "position">("design");
+  const [ghPreviewOpen, setGhPreviewOpen] = useState(false);
+  const [savedAt, setSavedAt] = useState<string | null>(null);
 
   const [stats, setStats] = useState<GitHubProfileData>(initialStats);
   const [usernameInput, setUsernameInput] = useState(initialStats.username);
@@ -377,6 +386,8 @@ export function ProEditor({
     kind: "move" | "resize";
     handle?: ResizeHandle;
     id: string;
+    moveIds: string[];
+    origPositions: Record<string, { x: number; y: number }>;
     startClientX: number;
     startClientY: number;
     origX: number;
@@ -405,6 +416,104 @@ export function ProEditor({
   useEffect(() => {
     fitZoom();
   }, [fitZoom]);
+
+  // Restore draft from localStorage on new/remix load
+  const draftKey = `gitskin-draft-${isNew ? "new" : initialSkin.slug}`;
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(draftKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { scene?: SceneDocument; name?: string };
+        if (parsed.scene?.version === 2 && parsed.scene.nodes?.length) {
+          setScene(parsed.scene);
+          if (parsed.name) setSkinName(parsed.name);
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftKey]);
+
+  // Auto-save draft seamlessly
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      try {
+        window.localStorage.setItem(draftKey, JSON.stringify({ scene, name: skinName }));
+        setSavedAt("Saved");
+      } catch {
+        // Ignore quota errors
+      }
+    }, 650);
+    return () => window.clearTimeout(id);
+  }, [scene, skinName, draftKey]);
+
+  function applySimpleTheme(th: ThemeShuffle) {
+    commit({
+      ...scene,
+      canvas: {
+        ...scene.canvas,
+        background: gradientFill(th.bg1, th.bg2, 135),
+        borderColor: th.accent,
+      },
+      nodes: scene.nodes.map((n) => {
+        if (n.type === "text") {
+          return { ...n, textColor: n.fontSize >= 20 ? th.ink : th.muted };
+        }
+        if (n.type === "stat_card") {
+          return { ...n, fill: solidFill(th.card), borderColor: th.accent, accentColor: th.accent, valueColor: th.ink, labelColor: th.muted };
+        }
+        if (n.type === "repo_card") {
+          return { ...n, fill: solidFill(th.card), accentColor: th.accent, titleColor: th.ink, descColor: th.muted };
+        }
+        if (n.type === "city") {
+          return { ...n, fill: solidFill(th.card), accentPrimary: th.accent, accentSecondary: th.accent2, labelColor: th.muted };
+        }
+        if (n.type === "snake") {
+          return { ...n, fill: solidFill(th.card), snakeColor: th.accent, accentSecondary: th.accent2, labelColor: th.muted };
+        }
+        if (n.type === "divider") {
+          return { ...n, strokeColor: th.accent, secondaryColor: th.accent2 };
+        }
+        return n;
+      }),
+    });
+    showToast(`Applied "${th.name}" theme`, true);
+  }
+
+  function applySimpleFont(fontFamily: string) {
+    commit({
+      ...scene,
+      nodes: scene.nodes.map((n) =>
+        n.type === "text" || n.type === "typing_text" || n.type === "tech_badge"
+          ? ({ ...n, fontFamily } as SceneNode)
+          : n
+      ),
+    });
+    showToast("Updated font pairing", true);
+  }
+
+  function autoTidy() {
+    commit({
+      ...scene,
+      nodes: scene.nodes.map((n) => ({
+        ...n,
+        x: Math.round(n.x / 4) * 4,
+        y: Math.round(n.y / 4) * 4,
+      })),
+    });
+    showToast("Aligned all elements cleanly to grid");
+  }
+
+  function toggleTypeVisible(types: SceneNode["type"][]) {
+    const currentlyVisible = scene.nodes.some((n) => types.includes(n.type) && n.visible);
+    commit({
+      ...scene,
+      nodes: scene.nodes.map((n) =>
+        types.includes(n.type) ? ({ ...n, visible: !currentlyVisible } as SceneNode) : n
+      ),
+    });
+  }
 
   const selectedNode = useMemo(
     () => scene.nodes.find((n) => n.id === selectedId) ?? null,
@@ -567,9 +676,17 @@ export function ProEditor({
       setGuides({ x: gx, y: gy });
       setScene((prev) => ({
         ...prev,
-        nodes: prev.nodes.map((n) =>
-          n.id === it.id ? ({ ...n, x: nx, y: ny, width: nw, height: nh } as SceneNode) : n
-        ),
+        nodes: prev.nodes.map((n) => {
+          if (it.kind === "move" && it.moveIds.includes(n.id)) {
+            const deltaX = nx - it.origX;
+            const deltaY = ny - it.origY;
+            const origP = it.origPositions[n.id];
+            if (origP) {
+              return { ...n, x: origP.x + deltaX, y: origP.y + deltaY } as SceneNode;
+            }
+          }
+          return n.id === it.id ? ({ ...n, x: nx, y: ny, width: nw, height: nh } as SceneNode) : n;
+        }),
       }));
     }
 
@@ -728,12 +845,22 @@ export function ProEditor({
       {/* CLEAN TOP STUDIO BAR */}
       <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] bg-[#0d131a] px-4">
         <div className="flex items-center gap-2.5">
+          <button
+            onClick={() => setDrawerOpen((o) => !o)}
+            title={drawerOpen ? "Collapse left panel" : "Open left panel"}
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer"
+          >
+            {drawerOpen ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeftOpen className="h-4 w-4" />}
+          </button>
           <input
             value={skinName}
             onChange={(e) => setSkinName(e.target.value)}
             aria-label="Design name"
-            className="w-44 rounded-lg border border-transparent bg-white/[0.04] px-2.5 py-1 text-sm font-bold text-white outline-none hover:border-white/15 focus:border-emerald-400/60"
+            className="w-40 rounded-lg border border-transparent bg-white/[0.04] px-2.5 py-1 text-sm font-bold text-white outline-none hover:border-white/15 focus:border-emerald-400/60"
           />
+          {savedAt && (
+            <span className="hidden lg:inline text-[10px] font-mono text-emerald-400/80">● {savedAt}</span>
+          )}
           <form
             onSubmit={loadUser}
             className="hidden sm:flex items-center gap-1 rounded-lg border border-white/10 bg-[#080d12] px-2 py-1"
@@ -759,6 +886,26 @@ export function ProEditor({
             <Redo2 className="h-4 w-4" />
           </button>
           <div className="mx-1 h-4 w-px bg-white/10" />
+          <div className="flex overflow-hidden rounded-lg border border-white/10 bg-[#080d12]">
+            {(["simple", "pro"] as const).map((m) => (
+              <button
+                key={m}
+                onClick={() => setEditorMode(m)}
+                className={`px-2.5 py-1 text-[11px] font-semibold capitalize cursor-pointer ${
+                  editorMode === m ? "bg-emerald-400 text-[#031510]" : "text-slate-400 hover:text-white"
+                }`}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+          <div className="mx-1 h-4 w-px bg-white/10" />
+          <button
+            onClick={() => setGhPreviewOpen(true)}
+            className="inline-flex items-center gap-1 rounded-lg border border-cyan-400/30 bg-cyan-500/10 px-2.5 py-1 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20 cursor-pointer"
+          >
+            <Monitor className="h-3.5 w-3.5" /> GitHub View
+          </button>
           <button
             onClick={() => setAnimatePreview((a) => !a)}
             className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium cursor-pointer ${
@@ -814,8 +961,9 @@ export function ProEditor({
             ))}
           </div>
 
-          {/* Clean drawer content */}
-          <div className="flex w-56 flex-col overflow-hidden">
+          {/* Clean drawer content (collapsible for extra canvas room!) */}
+          {drawerOpen && (
+          <div className="flex w-60 flex-col overflow-hidden">
             {(leftTab === "elements" || leftTab === "logos") && (
               <div className="p-3 pb-2">
                 <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#080d12] px-2.5 py-1.5">
@@ -895,21 +1043,25 @@ export function ProEditor({
                 <div className="space-y-2.5 pt-2">
                   {(
                     [
-                      ["boarding-pass", "Boarding Pass", "DEV → PROD ticket · amber · barcode", "from-amber-400/50 via-orange-500/30 to-slate-900"],
-                      ["vintage-cassette", "Vintage Cassette", "Spinning reels · mixtape · EQ", "from-rose-500/45 via-amber-400/35 to-teal-500/30"],
-                      ["security-badge", "ID Security Badge", "Holo ribbon · lanyard · QR matrix", "from-cyan-400/45 via-indigo-500/35 to-pink-500/30"],
-                      ["vinyl-sleeve", "Vinyl Record LP", "Spinning disc · album tracklist", "from-rose-500/45 via-purple-600/35 to-amber-400/25"],
-                      ["polaroid-deck", "Polaroid Deck", "Tilted photo · tape · sticky notes", "from-amber-200/45 via-emerald-200/30 to-pink-200/35"],
-                      ["metro-pass", "Metro Transit Pass", "Rail card · animated metro lines", "from-sky-500/45 via-blue-600/35 to-emerald-400/30"],
-                      ["editorial-zine", "Editorial Zine", "Broadsheet paper · serif · red stamps", "from-stone-200 via-amber-50 to-red-500/40"],
-                      ["industrial-synth", "Industrial Synth", "4 knobs · OLED readout · sequencer", "from-zinc-700 via-orange-500/25 to-emerald-500/25"],
-                      ["pixel-rpg-hud", "Pixel RPG HUD", "HP/MP/XP bars · quests · arcade", "from-purple-600/40 via-pink-500/30 to-yellow-400/30"],
-                      ["cyber-console", "Cyber Console", "Emerald terminal + City + Snake", "from-emerald-500/35 to-cyan-500/15"],
-                      ["aurora-studio", "Aurora Studio", "Indigo & cyan studio theme", "from-indigo-500/35 to-cyan-500/20"],
-                      ["pcb-hardware", "Solder Mask PCB", "Hardware & IoT gold accents", "from-amber-500/30 to-emerald-500/25"],
-                      ["blank", "Blank Canvas", "Design totally from scratch", "from-slate-600/25 to-slate-800/40"],
+                      ["polaroid-deck", "Polaroid Deck", "Tilted photo · tape · sticky notes"],
+                      ["boarding-pass", "Boarding Pass", "DEV → PROD ticket · barcode"],
+                      ["passport-visa", "Travel Passport", "Navy cover · visa ink stamps"],
+                      ["dev-receipt", "Dev Cafe Receipt", "Thermal paper · itemized KPIs"],
+                      ["vintage-postcard", "Vintage Postcard", "Airmail stripes · stamp portrait"],
+                      ["manga-issue", "Comic Issue Cover", "ISSUE #027 · starburst badge"],
+                      ["vintage-cassette", "Vintage Cassette", "Spinning reels · mixtape · EQ"],
+                      ["security-badge", "ID Security Badge", "Holo ribbon · QR matrix"],
+                      ["vinyl-sleeve", "Vinyl Record LP", "Spinning disc · tracklist"],
+                      ["metro-pass", "Metro Transit Pass", "Rail card · animated lines"],
+                      ["editorial-zine", "Editorial Zine", "Broadsheet · serif · red stamps"],
+                      ["industrial-synth", "Industrial Synth", "4 knobs · OLED · sequencer"],
+                      ["pixel-rpg-hud", "Pixel RPG HUD", "HP/MP/XP bars · quests"],
+                      ["cyber-console", "Cyber Console", "Emerald terminal · City · Snake"],
+                      ["aurora-studio", "Aurora Studio", "Indigo & cyan studio theme"],
+                      ["pcb-hardware", "Solder Mask PCB", "Hardware & IoT gold accents"],
+                      ["blank", "Blank Canvas", "Start totally from scratch"],
                     ] as const
-                  ).map(([key, title, sub, grad]) => (
+                  ).map(([key, title, sub]) => (
                     <button
                       key={key}
                       onClick={() => {
@@ -917,12 +1069,25 @@ export function ProEditor({
                         commit(preset);
                         setSkinName(title);
                         setSelectedId(null);
+                        setIsolatedNodeId(null);
                         showToast(`Loaded "${title}"`, true);
                       }}
-                      className="w-full overflow-hidden rounded-xl border border-white/10 bg-[#131a23] text-left transition hover:border-emerald-400/50 cursor-pointer"
+                      className="w-full overflow-hidden rounded-xl border border-white/10 bg-[#131a23] text-left transition hover:border-emerald-400/55 cursor-pointer group"
                     >
-                      <div className={`h-10 bg-gradient-to-br ${grad} border-b border-white/[0.06]`} />
-                      <div className="p-2.5">
+                      {key !== "blank" ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={`/api/render?slug=${encodeURIComponent(key)}&username=${encodeURIComponent(stats.username)}&block=scene`}
+                          alt={title}
+                          loading="lazy"
+                          className="aspect-[16/9] w-full border-b border-white/[0.06] bg-[#0d1117] object-cover object-top transition group-hover:scale-[1.02]"
+                        />
+                      ) : (
+                        <div className="flex aspect-[16/9] w-full items-center justify-center border-b border-dashed border-white/15 bg-[#0a1016] text-xs font-mono text-slate-400">
+                          + Blank Canvas
+                        </div>
+                      )}
+                      <div className="p-2">
                         <div className="text-xs font-bold text-white">{title}</div>
                         <div className="text-[10px] text-slate-400">{sub}</div>
                       </div>
@@ -966,6 +1131,7 @@ export function ProEditor({
               )}
             </div>
           </div>
+          )}
         </aside>
 
         {/* CENTER: CONTEXTUAL TOOLBAR + CANVAS + ZOOM BAR */}
@@ -976,7 +1142,10 @@ export function ProEditor({
             onUpdateNode={updateNode}
             onDuplicate={() => selectedId && duplicateNode(selectedId)}
             onDelete={() => selectedId && deleteNode(selectedId)}
-            onOpenAnimate={() => setInspectorTab("animate")}
+            onOpenAnimate={() => {
+              setEditorMode("pro");
+              setInspectorTab("animate");
+            }}
             onCenterH={() =>
               selectedNode &&
               updateNode({ x: Math.round((scene.canvas.width - selectedNode.width) / 2) })
@@ -1051,11 +1220,13 @@ export function ProEditor({
                         onClick={(e) => {
                           e.stopPropagation();
                           setSelectedId(node.id);
+                          setIsolatedNodeId(null);
                         }}
                         onDoubleClick={(e) => {
                           e.stopPropagation();
+                          setSelectedId(node.id);
+                          setIsolatedNodeId(node.id);
                           if (node.type === "text" && !node.locked) {
-                            setSelectedId(node.id);
                             setEditingTextId(node.id);
                           }
                         }}
@@ -1064,9 +1235,17 @@ export function ProEditor({
                           if (isInlineEditing) return;
                           setSelectedId(node.id);
                           if (node.locked) return;
+                          const grp = node.groupId && isolatedNodeId !== node.id ? node.groupId : null;
+                          const groupNodes = grp
+                            ? scene.nodes.filter((n) => n.groupId === grp && !n.locked)
+                            : [node];
+                          const origPositions: Record<string, { x: number; y: number }> = {};
+                          for (const gn of groupNodes) origPositions[gn.id] = { x: gn.x, y: gn.y };
                           interactionRef.current = {
                             kind: "move",
                             id: node.id,
+                            moveIds: groupNodes.map((gn) => gn.id),
+                            origPositions,
                             startClientX: e.clientX,
                             startClientY: e.clientY,
                             origX: node.x,
@@ -1114,6 +1293,8 @@ export function ProEditor({
                                   kind: "resize",
                                   handle: hnd,
                                   id: node.id,
+                                  moveIds: [node.id],
+                                  origPositions: { [node.id]: { x: node.x, y: node.y } },
                                   startClientX: e.clientX,
                                   startClientY: e.clientY,
                                   origX: node.x,
@@ -1151,18 +1332,75 @@ export function ProEditor({
           </div>
         </div>
 
-        {/* RIGHT: CLEAN INSPECTOR */}
-        <ProInspector
-          node={selectedNode}
-          canvas={scene.canvas}
-          activeTab={inspectorTab}
-          onTabChange={setInspectorTab}
-          onUpdateNode={updateNode}
-          onUpdateCanvas={updateCanvas}
-          onDeleteNode={() => selectedId && deleteNode(selectedId)}
-          onLayerMove={(dir) => selectedId && moveLayer(selectedId, dir)}
-        />
+        {/* RIGHT: SIMPLE OR PRO INSPECTOR */}
+        {editorMode === "simple" ? (
+          <SimpleStudioPanel
+            scene={scene}
+            selectedNode={selectedNode}
+            onApplyTheme={applySimpleTheme}
+            onApplyFont={applySimpleFont}
+            onAutoTidy={autoTidy}
+            onToggleTypeVisible={toggleTypeVisible}
+            onUpdateNode={updateNode}
+            onDeleteNode={() => selectedId && deleteNode(selectedId)}
+            onSwitchToPro={() => setEditorMode("pro")}
+          />
+        ) : (
+          <ProInspector
+            node={selectedNode}
+            canvas={scene.canvas}
+            activeTab={inspectorTab}
+            onTabChange={setInspectorTab}
+            onUpdateNode={updateNode}
+            onUpdateCanvas={updateCanvas}
+            onDeleteNode={() => selectedId && deleteNode(selectedId)}
+            onLayerMove={(dir) => selectedId && moveLayer(selectedId, dir)}
+          />
+        )}
       </div>
+
+      {/* Live GitHub Profile Mockup Preview Modal */}
+      {ghPreviewOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded-2xl border border-[#30363d] bg-[#0d1117] shadow-2xl">
+            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[#30363d] bg-[#161b22] px-5 py-3">
+              <div className="font-mono text-xs text-[#e6edf3]">
+                github.com / <b>{stats.username}</b> — Live Profile Preview
+              </div>
+              <button onClick={() => setGhPreviewOpen(false)} aria-label="Close preview" className="rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="grid gap-6 p-6 md:grid-cols-[240px_1fr]">
+              <div className="space-y-3">
+                {stats.avatarDataUri ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={stats.avatarDataUri} alt={stats.displayName} className="h-52 w-52 rounded-full border border-[#30363d] object-cover" />
+                ) : (
+                  <div className="flex h-52 w-52 items-center justify-center rounded-full border border-[#30363d] bg-[#161b22] text-4xl font-bold text-slate-400">
+                    {stats.displayName.slice(0, 2).toUpperCase()}
+                  </div>
+                )}
+                <div>
+                  <div className="text-xl font-bold text-[#e6edf3]">{stats.displayName}</div>
+                  <div className="text-sm text-[#8b949e]">{stats.username}</div>
+                </div>
+                <p className="text-xs text-[#c9d1d9]">{stats.bio}</p>
+                <div className="text-xs text-[#8b949e]">
+                  <b className="text-white">{stats.followers}</b> followers · <b className="text-white">{stats.following}</b> following
+                </div>
+              </div>
+              <div className="rounded-xl border border-[#30363d] bg-[#0d1117] p-4">
+                <div className="mb-3 font-mono text-[11px] text-[#8b949e]">
+                  {stats.username} / README.md
+                </div>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={svgDataUri} alt="GitHub README preview" className="h-auto w-full rounded-lg" />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Toast Notification with 1-Click Undo */}
       {toast && (
