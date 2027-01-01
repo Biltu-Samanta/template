@@ -39,3 +39,6 @@ dist-ssr
 # Local runtime data
 /data/skins.json
 /data/orders.json
+
+# Vercel local build output
+.vercel
