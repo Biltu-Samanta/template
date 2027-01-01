@@ -895,8 +895,13 @@ export function ProEditor({
                 <div className="space-y-2.5 pt-2">
                   {(
                     [
-                      ["editorial-zine", "Editorial Zine", "Broadsheet paper · serif · red stamps", "from-stone-200 via-amber-50 to-red-500/40"],
                       ["boarding-pass", "Boarding Pass", "DEV → PROD ticket · amber · barcode", "from-amber-400/50 via-orange-500/30 to-slate-900"],
+                      ["vintage-cassette", "Vintage Cassette", "Spinning reels · mixtape · EQ", "from-rose-500/45 via-amber-400/35 to-teal-500/30"],
+                      ["security-badge", "ID Security Badge", "Holo ribbon · lanyard · QR matrix", "from-cyan-400/45 via-indigo-500/35 to-pink-500/30"],
+                      ["vinyl-sleeve", "Vinyl Record LP", "Spinning disc · album tracklist", "from-rose-500/45 via-purple-600/35 to-amber-400/25"],
+                      ["polaroid-deck", "Polaroid Deck", "Tilted photo · tape · sticky notes", "from-amber-200/45 via-emerald-200/30 to-pink-200/35"],
+                      ["metro-pass", "Metro Transit Pass", "Rail card · animated metro lines", "from-sky-500/45 via-blue-600/35 to-emerald-400/30"],
+                      ["editorial-zine", "Editorial Zine", "Broadsheet paper · serif · red stamps", "from-stone-200 via-amber-50 to-red-500/40"],
                       ["industrial-synth", "Industrial Synth", "4 knobs · OLED readout · sequencer", "from-zinc-700 via-orange-500/25 to-emerald-500/25"],
                       ["pixel-rpg-hud", "Pixel RPG HUD", "HP/MP/XP bars · quests · arcade", "from-purple-600/40 via-pink-500/30 to-yellow-400/30"],
                       ["cyber-console", "Cyber Console", "Emerald terminal + City + Snake", "from-emerald-500/35 to-cyan-500/15"],

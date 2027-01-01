@@ -6,6 +6,13 @@ import {
   type SceneDocument,
   type SceneNode,
 } from "@/types/scene";
+import {
+  buildMetroPass,
+  buildPolaroidDeck,
+  buildSecurityBadge,
+  buildVintageCassette,
+  buildVinylSleeve,
+} from "./custom-presets";
 
 const MONO = FONT_OPTIONS[0].value;
 const SANS = FONT_OPTIONS[1].value;
@@ -20,6 +27,11 @@ export type PresetKey =
   | "boarding-pass"
   | "industrial-synth"
   | "pixel-rpg-hud"
+  | "vintage-cassette"
+  | "security-badge"
+  | "vinyl-sleeve"
+  | "polaroid-deck"
+  | "metro-pass"
   | "blank";
 
 function base(
@@ -462,6 +474,11 @@ export function buildAtomicPreset(presetKey: PresetKey): SceneDocument {
   if (presetKey === "boarding-pass") return buildBoardingPass();
   if (presetKey === "industrial-synth") return buildIndustrialSynth();
   if (presetKey === "pixel-rpg-hud") return buildPixelRpgHud();
+  if (presetKey === "vintage-cassette") return buildVintageCassette();
+  if (presetKey === "security-badge") return buildSecurityBadge();
+  if (presetKey === "vinyl-sleeve") return buildVinylSleeve();
+  if (presetKey === "polaroid-deck") return buildPolaroidDeck();
+  if (presetKey === "metro-pass") return buildMetroPass();
 
   if (presetKey === "blank") {
     return {
