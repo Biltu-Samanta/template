@@ -1,3 +1,4 @@
+import { renderContributionCity } from "./contribution-city";
 import type { GitHubProfileData } from "@/types/skin";
 import type {
   AnimationSpec,
@@ -374,52 +375,10 @@ function renderNodeBody(
         : "") +
       pkt;
   } else if (node.type === "city") {
-    const weeks = stats.weeks.slice(-46);
-    const sx = (w - 140) / Math.max(1, weeks.length);
-    const sy = Math.min(3.0, Math.max(0.9, (h - 90) / Math.max(1, weeks.length * 1.45)));
-    const dx = Math.min(13, sx * 0.92);
-    const dyStep = sy * 1.95;
-    const ox = 112;
-    const oy = Math.min(92, Math.max(58, h * 0.36));
-    const ux = sx * 0.43;
-    const uy = sy * 0.43;
-    const vx = -dx * 0.43;
-    const vy = dyStep * 0.43;
-    const maxC = Math.max(1, stats.maxDayCount);
-    const towers: string[] = [];
-    const maxTowerH = Math.max(18, Math.min(64, h * 0.25));
-    for (let wx = 0; wx < weeks.length; wx++) {
-      const wk = weeks[wx] || [];
-      for (let d = 0; d < Math.min(7, wk.length); d++) {
-        const day = wk[d];
-        const lvl = Math.max(0, Math.min(4, day.level));
-        const bh = lvl === 0 ? 3 : Math.min(maxTowerH, 8 + lvl * (maxTowerH * 0.19) + (day.count / maxC) * 6);
-        const cx = ox + wx * sx - d * dx;
-        const cy = oy + wx * sy + d * dyStep;
-        const cn = [cx - ux - vx, cy - uy - vy];
-        const ce = [cx + ux - vx, cy + uy - vy];
-        const cs = [cx + ux + vx, cy + uy + vy];
-        const cw = [cx - ux + vx, cy - uy + vy];
-        const top = (pt: number[]) => [pt[0], pt[1] - bh];
-        const poly = (pts: number[][]) => pts.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
-        if (lvl === 0) {
-          towers.push(`<polygon points="${poly([top(cn), top(ce), top(cs), top(cw)])}" fill="${esc(node.baseColor)}" opacity="0.72"/>`);
-        } else {
-          const tc = lvl >= 4 ? node.accentTertiary : lvl === 3 ? node.accentSecondary : node.accentPrimary;
-          towers.push(
-            `<polygon points="${poly([top(cw), top(cs), cs, cw])}" fill="${esc(node.accentPrimary)}" opacity="0.58"/>` +
-              `<polygon points="${poly([top(ce), top(cs), cs, ce])}" fill="${esc(node.accentSecondary)}" opacity="0.82"/>` +
-              `<polygon points="${poly([top(cn), top(ce), top(cs), top(cw)])}" fill="${esc(tc)}"/>`
-          );
-        }
-      }
-    }
-    const cityClip = `cc-${id}`;
-    defs.push(`<clipPath id="${cityClip}"><rect x="1" y="1" width="${w - 2}" height="${h - 2}" rx="${r}"/></clipPath>`);
     content =
       `<rect width="${w}" height="${h}" rx="${r}" fill="${fillRef}" ${strokeAttr}/>` +
-      `<g clip-path="url(#${cityClip})">${towers.join("")}</g>` +
-      `<text x="16" y="24" fill="${esc(node.accentPrimary)}" font-family="${esc(node.fontFamily)}" font-size="10.5" font-weight="700">&gt; ${esc(node.title)}</text>` +
+      renderContributionCity({ id, width: w, height: h, weeks: stats.weeks, primary: node.accentPrimary, secondary: node.accentSecondary, tertiary: node.accentTertiary, base: node.baseColor, label: node.labelColor }) +
+      `<text x="16" y="24" fill="${esc(node.accentPrimary)}" font-family="${esc(node.fontFamily)}" font-size="10.5" font-weight="700">${esc(node.title)}</text>` +
       `<text x="${w - 16}" y="24" text-anchor="end" fill="${esc(node.labelColor)}" font-family="${esc(node.fontFamily)}" font-size="10">${fmt(stats.totalContributions)} total · ${stats.activeDays}d active</text>`;
   } else if (node.type === "snake") {
     const weeks = stats.weeks.slice(-34);
@@ -432,7 +391,7 @@ function renderNodeBody(
       if (c % 2 === 0) for (let rIdx = 0; rIdx < 7; rIdx++) route.push([c, rIdx]);
       else for (let rIdx = 6; rIdx >= 0; rIdx--) route.push([c, rIdx]);
     }
-    const idxMap = new Map(route.map((pt, i) => [`${pt[0]},${pt[1]}`, i]));
+    const idxMap = new Map(route.map((pt, i) => [`${(pt[0] ?? 0)},${(pt[1] ?? 0)}`, i]));
     const totalSteps = Math.max(1, route.length - 1);
     const dur = Math.max(4, node.sweepSeconds / Math.max(0.2, speedMult));
     const pathD = "M " + route.map(([c, ri]) => `${(gx0 + c * step + cell / 2).toFixed(1)} ${(gy0 + ri * step + cell / 2).toFixed(1)}`).join(" L ");
@@ -440,7 +399,7 @@ function renderNodeBody(
     for (let c = 0; c < weeks.length; c++) {
       const wk = weeks[c] || [];
       for (let ri = 0; ri < Math.min(7, wk.length); ri++) {
-        const lvl = wk[ri].level;
+        const lvl = wk[ri]?.level ?? 0;
         const x = gx0 + c * step;
         const y = gy0 + ri * step;
         if (lvl > 0) {

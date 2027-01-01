@@ -1,3 +1,4 @@
+import { renderContributionCity } from "./contribution-city";
 import type {
   CanvasBlock,
   GitHubProfileData,
@@ -299,7 +300,7 @@ export function renderBlockInner(
     let cx = block.props.align === "left" ? 10 : block.props.align === "right" ? w - totalW - 10 : (w - totalW) / 2;
     const pills = links
       .map((l, i) => {
-        const pw = pillWidths[i];
+        const pw = pillWidths[i] ?? 100;
         const bg = l.primary ? p.accentPrimary : p.cardBg;
         const st = l.primary ? p.accentPrimary : p.border;
         const tx = l.primary ? (mode === "dark" ? "#031510" : "#ffffff") : p.textPrimary;
@@ -400,10 +401,10 @@ export function renderBlockInner(
         const row = Math.floor(i / 2);
         const cx = 20 + col * (cw + 12);
         const cy = 48 + row * (ch + 12);
-        const ac = accents[i % accents.length];
+        const ac = accents[i % accents.length] ?? p.accentPrimary;
         return `<rect x="${cx.toFixed(1)}" y="${cy}" width="${cw.toFixed(1)}" height="${ch}" rx="${theme.cardRadius}" fill="${p.cardBg}" stroke="${p.border}"/>
           <rect x="${(cx + 14).toFixed(1)}" y="${cy}" width="64" height="2.4" rx="1.2" fill="${ac}"/>
-          ${spriteSvg(repo.name, cx + 16, cy + 16, 42, ac, accents[(i + 1) % 4], p.windowBar)}
+          ${spriteSvg(repo.name, cx + 16, cy + 16, 42, ac, accents[(i + 1) % 4] ?? p.accentSecondary, p.windowBar)}
           <text x="${(cx + 70).toFixed(1)}" y="${cy + 36}" fill="${p.textPrimary}" font-family="${fSans}" font-size="${repo.name.length > 20 ? 13 : 15}" font-weight="700">${esc(trunc(repo.name, 26))}</text>
           <text x="${(cx + 70).toFixed(1)}" y="${cy + 52}" fill="${p.textMuted}" font-family="${fMono}" font-size="9.5">updated ${esc(repo.pushedAt)}</text>
           <text x="${(cx + 16).toFixed(1)}" y="${cy + 82}" fill="${p.textSecondary}" font-family="${fSans}" font-size="11">${esc(trunc(repo.description, 60))}</text>
@@ -461,65 +462,7 @@ export function renderBlockInner(
 
   if (block.type === "city") {
     const sh = getShellParts(id, w, h, theme, p, mode);
-    const weeks = stats.weeks.slice(-52);
-    const sx = 12.2;
-    const sy = 3.0;
-    const dx = 13.0;
-    const dyStep = 6.8;
-    const ox = 152;
-    const oy = 114;
-    const ux = sx * 0.43;
-    const uy = sy * 0.43;
-    const vx = -dx * 0.43;
-    const vy = dyStep * 0.43;
-    const lvlColors: [string, string, string][] =
-      mode === "dark"
-        ? [
-            [p.cardBg, p.windowBar, p.canvasBg],
-            ["#0f513f", "#0b3d30", "#082d23"],
-            [p.accentPrimary, p.accentPrimary, "#047857"],
-            [p.accentSecondary, p.accentPrimary, "#059669"],
-            [p.accentTertiary, p.accentSecondary, p.accentPrimary],
-          ]
-        : [
-            ["#e2ecea", "#cbd9d6", "#b8cac6"],
-            ["#a7f3d0", "#6ee7b7", "#34d399"],
-            [p.accentPrimary, p.accentPrimary, "#059669"],
-            [p.accentSecondary, p.accentPrimary, "#0284c7"],
-            [p.accentTertiary, p.accentSecondary, p.accentPrimary],
-          ];
-    const hb = [3, 14, 26, 40, 56];
-    const maxC = Math.max(1, stats.maxDayCount);
-    const towers: string[] = [];
-    for (let wx = 0; wx < weeks.length; wx++) {
-      const wk = weeks[wx] || [];
-      for (let d = 0; d < Math.min(7, wk.length); d++) {
-        const day = wk[d];
-        const lvl = Math.max(0, Math.min(4, day.level));
-        const [tc, lc, rc] = lvlColors[lvl];
-        const bh = lvl === 0 ? hb[0] : Math.min(68, hb[lvl] + (day.count / maxC) * 12);
-        const cx = ox + wx * sx - d * dx;
-        const cy = oy + wx * sy + d * dyStep;
-        const cn = [cx - ux - vx, cy - uy - vy];
-        const ce = [cx + ux - vx, cy + uy - vy];
-        const cs = [cx + ux + vx, cy + uy + vy];
-        const cw = [cx - ux + vx, cy - uy + vy];
-        const tn = [cn[0], cn[1] - bh];
-        const te = [ce[0], ce[1] - bh];
-        const ts = [cs[0], cs[1] - bh];
-        const twp = [cw[0], cw[1] - bh];
-        const poly = (pts: number[][]) => pts.map((pt) => `${pt[0].toFixed(1)},${pt[1].toFixed(1)}`).join(" ");
-        if (lvl === 0) {
-          towers.push(`<polygon points="${poly([tn, te, ts, twp])}" fill="${tc}" stroke="${p.border}" stroke-width="0.35" opacity="0.85"/>`);
-        } else {
-          towers.push(
-            `<polygon points="${poly([twp, ts, cs, cw])}" fill="${lc}" opacity="0.86"/>` +
-              `<polygon points="${poly([te, ts, cs, ce])}" fill="${rc}" opacity="0.96"/>` +
-              `<polygon points="${poly([tn, te, ts, twp])}" fill="${tc}"/>`
-          );
-        }
-      }
-    }
+    const district = renderContributionCity({ id, width: w, height: h, weeks: stats.weeks, primary: p.accentPrimary, secondary: p.accentSecondary, tertiary: p.accentTertiary, base: p.cardBg, label: p.textMuted });
     return {
       width: w,
       height: h,
@@ -527,10 +470,8 @@ export function renderBlockInner(
       css: "",
       body: `${sh.body}
         <text x="20" y="29" fill="${accent}" font-family="${fMono}" font-size="10.5" font-weight="700">&gt; ${esc(block.props.title || "CONTRIBUTION.CITY")}</text>
-        <text x="180" y="29" fill="${p.textMuted}" font-family="${fMono}" font-size="9.8">// ${esc(block.props.subtitle || "52-week isometric voxel skyline")}</text>
         <text x="${w - 20}" y="29" text-anchor="end" fill="${p.accentSecondary}" font-family="${fMono}" font-size="10" font-weight="700">${fmt(stats.totalContributions)} total · ${stats.activeDays}d active</text>
-        ${towers.join("")}
-        <text x="20" y="330" fill="${p.textMuted}" font-family="${fMono}" font-size="9.4">pure-math SVG isometric projection · every tower = 1 day</text>`,
+        ${district}`,
     };
   }
 
@@ -547,7 +488,7 @@ export function renderBlockInner(
       if (c % 2 === 0) for (let r = 0; r < 7; r++) route.push([c, r]);
       else for (let r = 6; r >= 0; r--) route.push([c, r]);
     }
-    const idxMap = new Map(route.map((pt, i) => [`${pt[0]},${pt[1]}`, i]));
+    const idxMap = new Map(route.map((pt, i) => [`${(pt[0] ?? 0)},${(pt[1] ?? 0)}`, i]));
     const totalSteps = Math.max(1, route.length - 1);
     const pathD = "M " + route.map(([c, r]) => `${(gx0 + c * step + cell / 2).toFixed(1)} ${(gy0 + r * step + cell / 2).toFixed(1)}`).join(" L ");
     const baseCol = mode === "dark" ? "#132224" : "#e2ecea";
@@ -555,7 +496,7 @@ export function renderBlockInner(
     for (let c = 0; c < weeks.length; c++) {
       const wk = weeks[c] || [];
       for (let r = 0; r < Math.min(7, wk.length); r++) {
-        const lvl = wk[r].level;
+        const lvl = wk[r]?.level ?? 0;
         const x = gx0 + c * step;
         const y = gy0 + r * step;
         if (lvl > 0) {

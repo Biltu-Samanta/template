@@ -20,10 +20,10 @@ import {
   buildVintagePostcard,
 } from "./artifact-presets";
 
-const MONO = FONT_OPTIONS[0].value;
-const SANS = FONT_OPTIONS[1].value;
-const SERIF = FONT_OPTIONS[5].value;
-const IMPACT = FONT_OPTIONS[6].value;
+const MONO = (FONT_OPTIONS[0]?.value ?? "monospace");
+const SANS = (FONT_OPTIONS[1]?.value ?? "monospace");
+const SERIF = (FONT_OPTIONS[5]?.value ?? "monospace");
+const IMPACT = (FONT_OPTIONS[6]?.value ?? "monospace");
 
 export type PresetKey =
   | "cyber-console"
@@ -42,6 +42,11 @@ export type PresetKey =
   | "dev-receipt"
   | "vintage-postcard"
   | "manga-issue"
+  | "bauhaus-poster"
+  | "architect-blueprint"
+  | "botanical-journal"
+  | "orbital-mission"
+  | "swiss-portfolio"
   | "blank";
 
 function base(
@@ -112,11 +117,11 @@ function makeText(
 ): SceneNode {
   return {
     ...base(id, name, x, y, w, h, {
-      fill: opts.fill,
+      ...(opts.fill ? {fill:opts.fill} : {}),
       borderColor: opts.border ?? "#1b3a34",
       borderWidth: opts.bw ?? 0,
       borderRadius: opts.radius ?? 8,
-      animation: opts.anim,
+      ...(opts.anim ? {animation:opts.anim} : {}),
     }),
     type: "text",
     text,
@@ -344,7 +349,7 @@ function buildIndustrialSynth(): SceneDocument {
         [24, 720],
         [820, 720],
       ].map(([x, y], i) => ({
-        ...base(`sy-screw-${i}`, `Screw ${i + 1}`, x, y, 16, 16, { borderRadius: 99, fill: solidFill("#353b45"), borderColor: "#0e1014", borderWidth: 1.5 }),
+        ...base(`sy-screw-${i}`, `Screw ${i + 1}`, x ?? 0, y ?? 0, 16, 16, { borderRadius: 99, fill: solidFill("#353b45"), borderColor: "#0e1014", borderWidth: 1.5 }),
         type: "shape" as const,
         shapeKind: "circle" as const,
       })),
@@ -459,13 +464,13 @@ function buildPixelRpgHud(): SceneDocument {
       ...[0, 1, 2, 3].map((idx) => ({
         ...base(`rpg-q-${idx}`, `Quest #${idx + 1}`, 34 + (idx % 2) * 404, 344 + Math.floor(idx / 2) * 142, 388, 128, {
           borderRadius: 10,
-          borderColor: [gold, cyan, pink, green][idx],
+          borderColor: ([gold, cyan, pink, green][idx] ?? "#34d399"),
           borderWidth: 2,
           fill: solidFill(panel),
         }),
         type: "repo_card" as const,
         repoIndex: idx,
-        accentColor: [gold, cyan, pink, green][idx],
+        accentColor: ([gold, cyan, pink, green][idx] ?? "#34d399"),
         titleColor: "#fefce8",
         descColor: "#cbd5e1",
         metaColor: "#94a3b8",
@@ -479,7 +484,137 @@ function buildPixelRpgHud(): SceneDocument {
   };
 }
 
+// Each composition uses ordinary editable nodes, including live GitHub data.
+function newCanvas(background: string, height: number, nodes: SceneNode[], border = background): SceneDocument {
+  return { version: 2, canvas: { width: 860, height, background: solidFill(background), borderRadius: 0, borderColor: border, borderWidth: 1, showGrid: false, gridColor: border, gridSize: 24, gridOpacity: 0.12, showScanlines: false, scanlineOpacity: 0.02, globalAnimationSpeed: 1 }, nodes };
+}
+
+function tile(id: string, x: number, y: number, w: number, h: number, color: string, circle = false): SceneNode {
+  return { ...base(id, id.replaceAll("-", " "), x, y, w, h, { fill: solidFill(color), borderRadius: 0 }), type: "shape", shapeKind: circle ? "circle" : "rect" };
+}
+
+function liveStat(id: string, metric: "contributions" | "public_repos" | "stars" | "best_streak", label: string, x: number, y: number, w: number, h: number, ink: string, accent: string, background: string): SceneNode {
+  return { ...base(id, label, x, y, w, h, { fill: solidFill(background), borderRadius: 0 }), type: "stat_card", metric, label, sublabel: "LIVE GITHUB DATA", accentColor: accent, valueColor: ink, labelColor: ink, fontFamily: MONO, valueSize: 32 };
+}
+
+function project(id: string, index: number, x: number, y: number, w: number, h: number, ink: string, muted: string, accent: string, background: string): SceneNode {
+  return { ...base(id, `Project ${index + 1}`, x, y, w, h, { fill: solidFill(background), borderRadius: 0, borderColor: accent, borderWidth: 1 }), type: "repo_card", repoIndex: index, accentColor: accent, titleColor: ink, descColor: muted, metaColor: muted, showSprite: false, fontFamily: MONO };
+}
+
+function skyline(id: string, x: number, y: number, w: number, h: number, title: string, primary: string, secondary: string, tertiary: string, background: string, label: string): SceneNode {
+  return { ...base(id, "Contribution skyline", x, y, w, h, { fill: solidFill(background), borderRadius: 0 }), type: "city", title, accentPrimary: primary, accentSecondary: secondary, accentTertiary: tertiary, baseColor: background, labelColor: label, fontFamily: MONO };
+}
+
+function buildBauhausPoster(): SceneDocument {
+  const paper = "#f2e8d5", ink = "#20201d", red = "#d63c27", blue = "#2547a0", yellow = "#edba37";
+  return newCanvas(paper, 1060, [
+    tile("bh-left-spine", 24, 24, 10, 1012, ink),
+    makeText("bh-edition", "Edition", "FORM / FUNCTION / OPEN SOURCE", 54, 32, 720, 24, { size: 11, color: ink, tracking: 2 }),
+    tile("bh-red-disc", 530, 92, 270, 270, red, true),
+    tile("bh-blue-square", 648, 234, 154, 154, blue),
+    tile("bh-yellow-bar", 484, 350, 170, 38, yellow),
+    makeText("bh-title", "Poster title", "BUILD.\nSHARE.\nREPEAT.", 54, 94, 460, 244, { font: IMPACT, size: 70, weight: 900, color: ink, tracking: -2, lh: 1.08 }),
+    makeText("bh-name", "Designer name", "{{displayName}}", 54, 370, 560, 46, { font: SANS, size: 32, weight: 800, color: ink }),
+    makeText("bh-handle", "Handle", "{{handle}} / {{langs}}", 54, 424, 750, 26, { size: 12, color: blue }),
+    tile("bh-rule", 54, 474, 748, 3, ink),
+    liveStat("bh-output", "contributions", "01 / OUTPUT", 54, 496, 238, 100, ink, red, paper),
+    liveStat("bh-works", "public_repos", "02 / WORKS", 308, 496, 238, 100, ink, blue, paper),
+    liveStat("bh-stars", "stars", "03 / RECOGNITION", 562, 496, 240, 100, ink, red, yellow),
+    skyline("bh-city", 54, 620, 748, 298, "A YEAR, BUILT DAY BY DAY", red, blue, yellow, "#e2d6be", ink),
+    makeText("bh-footer", "Poster signature", "{{contributions}} CONTRIBUTIONS. ONE CONTINUOUS PRACTICE.", 54, 952, 748, 24, { size: 11, color: ink, tracking: 0.6 }),
+    makeText("bh-number", "Edition number", "NO. 01 / {{username}}", 54, 998, 748, 18, { size: 10, color: blue }),
+  ]);
+}
+
+function buildArchitectBlueprint(): SceneDocument {
+  const paper = "#133d63", panel = "#17476e", ink = "#e4f4f6", cyan = "#79cfdd", muted = "#a0c6da";
+  const nodes: SceneNode[] = [
+    { ...base("bp-frame", "Drawing frame", 24, 24, 812, 986, { borderRadius: 0, borderColor: cyan, borderWidth: 1 }), type: "shape", shapeKind: "rect" },
+    makeText("bp-sheet", "Drawing label", "OPEN SOURCE / ARCHITECTURAL RECORD", 46, 44, 710, 22, { size: 11, color: cyan, tracking: 1.5 }),
+    makeText("bp-name", "Project architect", "{{displayName}}", 46, 94, 720, 54, { font: SANS, size: 38, color: ink, weight: 500 }),
+    makeText("bp-meta", "Drawing metadata", "{{handle}}   ·   {{repos}} STRUCTURES   ·   {{langs}}", 46, 160, 748, 22, { size: 11, color: muted }),
+    tile("bp-divider", 46, 208, 768, 1, cyan),
+    skyline("bp-city", 46, 230, 768, 340, "FIG. 01 / CONTRIBUTION MASSING STUDY", cyan, "#a7b8e8", "#f1d38b", panel, ink),
+    makeText("bp-scale", "Scale annotation", "N ↑     0 ───── 7 ───── 14 DAYS     /     ISOMETRIC PROJECTION", 46, 586, 760, 24, { size: 10, color: cyan }),
+    project("bp-project-1", 0, 46, 638, 376, 144, ink, muted, cyan, paper),
+    project("bp-project-2", 1, 438, 638, 376, 144, ink, muted, cyan, paper),
+    tile("bp-title-rule", 24, 824, 812, 1, cyan),
+    liveStat("bp-output", "contributions", "COMMIT COUNT", 46, 846, 246, 96, ink, cyan, paper),
+    liveStat("bp-streak", "best_streak", "LONGEST RUN", 310, 846, 246, 96, ink, cyan, paper),
+    makeText("bp-title-block", "Title block", "DRAWN BY {{username}}\nSHEET A–01\nLIVE / GITHUB", 588, 854, 220, 100, { size: 11, color: ink, lh: 1.8 }),
+    makeText("bp-footer", "Drawing footer", "EVERY COMMIT IS A BUILDING BLOCK.", 46, 972, 700, 18, { size: 10, color: cyan }),
+  ];
+  const scene = newCanvas(paper, 1034, nodes, cyan);
+  scene.canvas.showGrid = true;
+  return scene;
+}
+
+function buildBotanicalJournal(): SceneDocument {
+  const paper = "#f4f0e4", ink = "#274b37", muted = "#657565", sage = "#b8c8a4", rust = "#ad563c";
+  const leaves: SceneNode[] = Array.from({ length: 6 }, (_, i) => ({ ...base(`bj-leaf-${i}`, `Botanical leaf ${i + 1}`, 670 + (i % 2) * 54, 100 + Math.floor(i / 2) * 72, 36, 78, { fill: solidFill(i % 2 ? sage : "#799467"), borderRadius: 99, rotation: i % 2 ? 38 : -38 }), type: "shape", shapeKind: "pill" }));
+  return newCanvas(paper, 1020, [
+    makeText("bj-label", "Journal label", "FIELD NOTES / THE OPEN-SOURCE GARDEN", 44, 36, 720, 22, { size: 10, color: muted, tracking: 1.8 }),
+    tile("bj-stem", 722, 102, 2, 270, ink), ...leaves,
+    makeText("bj-heading", "Journal heading", "A practice\nof growing.", 44, 94, 600, 160, { font: SERIF, size: 56, weight: 400, color: ink, lh: 1.15 }),
+    makeText("bj-name", "Author name", "{{displayName}}", 44, 288, 600, 42, { font: SERIF, size: 30, weight: 400, color: ink }),
+    makeText("bj-bio", "Field note", "{{bio}}", 44, 346, 570, 60, { font: SERIF, size: 16, weight: 400, color: muted, lh: 1.5 }),
+    tile("bj-rule", 44, 424, 772, 1, sage),
+    liveStat("bj-seeds", "public_repos", "SEEDS / REPOSITORIES", 44, 446, 248, 100, ink, rust, "#e8e8d7"),
+    liveStat("bj-growth", "contributions", "GROWTH / COMMITS", 306, 446, 248, 100, ink, ink, "#e3e9dc"),
+    liveStat("bj-season", "best_streak", "SEASON / BEST STREAK", 568, 446, 248, 100, ink, rust, "#eee1cc"),
+    skyline("bj-city", 44, 568, 772, 290, "THE GARDEN / A YEAR OF DAILY GROWTH", "#527d4d", "#91ab70", rust, "#dce3cf", ink),
+    { ...base("bj-languages", "Language species", 44, 878, 772, 68, { fill: solidFill(paper), borderRadius: 0 }), type: "lang_bar", title: "SPECIES INDEX / LANGUAGES", barHeight: 8, showLegend: true, labelColor: ink, fontFamily: MONO },
+    makeText("bj-signature", "Journal signature", "{{handle}}  ·  CULTIVATED IN THE OPEN", 44, 980, 772, 20, { size: 10, color: muted, tracking: 1 }),
+  ]);
+}
+
+function buildOrbitalMission(): SceneDocument {
+  const paper = "#0b1424", panel = "#142238", ink = "#e9f0f5", muted = "#9aacbf", orange = "#f9a65a", cyan = "#71ced5";
+  const rings: SceneNode[] = [0, 1, 2].map(i => ({ ...base(`om-orbit-${i}`, `Orbit ring ${i + 1}`, 514 - i * 22, 82 - i * 22, 230 + i * 44, 230 + i * 44, { borderRadius: 99, borderColor: i === 1 ? cyan : "#34485e", borderWidth: 1, rotation: 0 }), type: "shape", shapeKind: "circle" }));
+  return newCanvas(paper, 1010, [
+    makeText("om-id", "Mission identifier", "MISSION CONTROL / OPEN SOURCE EXPLORATION", 38, 32, 760, 22, { size: 10, color: cyan, tracking: 1.4 }),
+    ...rings, tile("om-planet", 588, 156, 82, 82, orange, true), tile("om-satellite", 702, 97, 16, 16, cyan, true),
+    makeText("om-title", "Mission heading", "NEXT\nFRONTIER.", 38, 98, 470, 156, { font: SANS, size: 58, weight: 800, color: ink, tracking: -1.5, lh: 1.15 }),
+    makeText("om-name", "Crew name", "{{displayName}}", 38, 290, 750, 42, { font: SANS, size: 28, color: orange }),
+    makeText("om-handle", "Crew callsign", "CALLSIGN: {{handle}} / {{langs}}", 38, 344, 770, 22, { size: 11, color: muted }),
+    tile("om-rule", 38, 394, 784, 1, "#34485e"),
+    liveStat("om-burn", "contributions", "TELEMETRY / COMMITS", 38, 416, 248, 100, ink, orange, panel),
+    liveStat("om-fleet", "public_repos", "FLEET / REPOSITORIES", 306, 416, 248, 100, ink, cyan, panel),
+    liveStat("om-stars", "stars", "SIGNAL / STARS", 574, 416, 248, 100, ink, orange, panel),
+    skyline("om-city", 38, 538, 784, 282, "SURFACE SCAN / DAILY CONTRIBUTION COLONY", orange, cyan, "#96a4d9", panel, ink),
+    project("om-project-1", 0, 38, 840, 384, 120, ink, muted, "#34485e", panel),
+    project("om-project-2", 1, 438, 840, 384, 120, ink, muted, "#34485e", panel),
+    makeText("om-footer", "Mission footer", "{{username}} / MISSION IN PROGRESS / KEEP EXPLORING", 38, 982, 784, 18, { size: 9, color: cyan, tracking: 1 }),
+  ]);
+}
+
+function buildSwissPortfolio(): SceneDocument {
+  const paper = "#f7f7f2", ink = "#191e21", muted = "#5f686d", blue = "#215bd9";
+  return newCanvas(paper, 1050, [
+    tile("sw-spine", 0, 0, 18, 1050, blue),
+    makeText("sw-label", "Portfolio label", "INDEPENDENT DEVELOPER / SELECTED WORK", 50, 32, 746, 22, { font: SANS, size: 11, color: ink, tracking: 1.2 }),
+    makeText("sw-number", "Section number", "01", 636, 80, 168, 140, { font: SANS, size: 112, weight: 800, color: blue, align: "right", tracking: -5 }),
+    makeText("sw-name", "Portfolio name", "{{displayName}}", 50, 100, 570, 140, { font: SANS, size: 50, weight: 700, color: ink, tracking: -2, lh: 1.12 }),
+    makeText("sw-bio", "Portfolio introduction", "{{bio}}", 50, 250, 600, 60, { font: SANS, size: 17, weight: 400, color: muted, lh: 1.4 }),
+    makeText("sw-handle", "Profile address", "{{handle}}  /  {{langs}}", 50, 326, 748, 22, { size: 11, color: blue }),
+    tile("sw-rule-1", 50, 374, 754, 2, ink),
+    makeText("sw-project-label", "Work section", "02 / SELECTED REPOSITORIES", 50, 396, 754, 24, { font: SANS, size: 13, color: ink }),
+    project("sw-project-1", 0, 50, 444, 370, 142, ink, muted, "#ced2d1", paper),
+    project("sw-project-2", 1, 434, 444, 370, 142, ink, muted, "#ced2d1", paper),
+    liveStat("sw-commits", "contributions", "COMMITS", 50, 610, 238, 100, ink, blue, paper),
+    liveStat("sw-repos", "public_repos", "REPOSITORIES", 308, 610, 238, 100, ink, blue, paper),
+    liveStat("sw-streak", "best_streak", "BEST STREAK", 566, 610, 238, 100, ink, blue, paper),
+    skyline("sw-city", 50, 728, 754, 258, "03 / CONSISTENCY IN THREE DIMENSIONS", blue, "#7ba4cd", "#203f71", "#e4e8e9", ink),
+    makeText("sw-footer", "Portfolio footer", "{{username}} / OPEN FOR COLLABORATION", 50, 1014, 754, 20, { size: 10, color: muted, tracking: 1 }),
+  ]);
+}
+
 export function buildAtomicPreset(presetKey: PresetKey): SceneDocument {
+  if (presetKey === "bauhaus-poster") return buildBauhausPoster();
+  if (presetKey === "architect-blueprint") return buildArchitectBlueprint();
+  if (presetKey === "botanical-journal") return buildBotanicalJournal();
+  if (presetKey === "orbital-mission") return buildOrbitalMission();
+  if (presetKey === "swiss-portfolio") return buildSwissPortfolio();
   if (presetKey === "editorial-zine") return buildEditorialZine();
   if (presetKey === "boarding-pass") return buildBoardingPass();
   if (presetKey === "industrial-synth") return buildIndustrialSynth();
@@ -500,22 +635,19 @@ export function buildAtomicPreset(presetKey: PresetKey): SceneDocument {
       canvas: {
         width: 860,
         height: 620,
-        background: gradientFill("#091117", "#0d161f", 135),
-        borderRadius: 16,
-        borderColor: "#1f303c",
-        borderWidth: 1.5,
-        showGrid: true,
-        gridColor: "#34d399",
+        background: solidFill("#ffffff"),
+        borderRadius: 0,
+        borderColor: "#ffffff",
+        borderWidth: 0,
+        showGrid: false,
+        gridColor: "#d8d4cc",
         gridSize: 28,
         gridOpacity: 0.14,
         showScanlines: false,
         scanlineOpacity: 0.03,
         globalAnimationSpeed: 1,
       },
-      nodes: [
-        makeText("n-heading", "Hero Title", "{{displayName}}", 60, 70, 520, 62, { font: SANS, size: 42, weight: 800, tracking: -0.6, color: "#e6edf3", grad: { c1: "#e6edf3", c2: "#34d399", c3: "#38bdf8" }, anim: { preset: "glow", duration: 3, delay: 0, easing: "ease-in-out", alternate: true } }),
-        makeText("n-sub", "Subtitle", "Double-click any text to edit inline, or drag elements from the left panel.", 60, 140, 580, 34, { font: MONO, size: 13, weight: 500, color: "#94a3b8" }),
-      ],
+      nodes: [],
     };
   }
 
@@ -586,7 +718,7 @@ export function buildAtomicPreset(presetKey: PresetKey): SceneDocument {
       ...base(`repo-${idx}`, `Repo Card #${idx + 1}`, 16 + (idx % 2) * 420, 604 + Math.floor(idx / 2) * 144, 408, 132, { borderRadius: 12, borderColor: p.border, borderWidth: 1, fill: solidFill(p.card) }),
       type: "repo_card" as const,
       repoIndex: idx,
-      accentColor: [p.accent1, p.accent2, p.accent3, "#fbbf24"][idx],
+      accentColor: ([p.accent1, p.accent2, p.accent3, "#fbbf24"][idx] ?? p.accent1),
       titleColor: p.text,
       descColor: p.muted,
       metaColor: p.muted,

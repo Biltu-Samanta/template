@@ -1,7 +1,8 @@
+import { studioFetch } from "@/lib/api-fetch";
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/StudioLink";
 import {
   ArrowDown,
   ArrowUp,
@@ -174,6 +175,7 @@ export function SkinBuilder({
   function undo() {
     if (history.length === 0) return;
     const prev = history[history.length - 1];
+    if (!prev) return;
     setFuture((f) => [{ blocks, theme }, ...f]);
     setHistory((h) => h.slice(0, -1));
     setBlocks(prev.blocks);
@@ -183,6 +185,7 @@ export function SkinBuilder({
   function redo() {
     if (future.length === 0) return;
     const nxt = future[0];
+    if (!nxt) return;
     setHistory((h) => [...h, { blocks, theme }]);
     setFuture((f) => f.slice(1));
     setBlocks(nxt.blocks);
@@ -221,6 +224,7 @@ export function SkinBuilder({
     if (from === to || to < 0 || to >= blocks.length) return;
     const next = [...blocks];
     const [moved] = next.splice(from, 1);
+    if (!moved) return;
     next.splice(to, 0, moved);
     pushHistory(next, theme);
   }
@@ -229,6 +233,7 @@ export function SkinBuilder({
     const idx = blocks.findIndex((b) => b.id === id);
     if (idx === -1) return;
     const orig = blocks[idx];
+    if (!orig) return;
     const copy: CanvasBlock = {
       ...orig,
       id: `blk-${orig.type}-${Math.random().toString(36).slice(2, 7)}`,
@@ -237,9 +242,9 @@ export function SkinBuilder({
       y: orig.y + 30,
       props: {
         ...orig.props,
-        typingRoles: orig.props.typingRoles ? [...orig.props.typingRoles] : undefined,
-        links: orig.props.links ? orig.props.links.map((l) => ({ ...l })) : undefined,
-        stackTags: orig.props.stackTags ? [...orig.props.stackTags] : undefined,
+        ...(orig.props.typingRoles ? {typingRoles: [...orig.props.typingRoles]} : {}),
+        ...(orig.props.links ? {links: orig.props.links.map((l) => ({ ...l }))} : {}),
+        ...(orig.props.stackTags ? {stackTags: [...orig.props.stackTags]} : {}),
       },
     };
     const next = [...blocks];
@@ -260,7 +265,7 @@ export function SkinBuilder({
     if (!u) return;
     setLoadingUser(true);
     try {
-      const res = await fetch(`/api/github/${encodeURIComponent(u)}`);
+      const res = await studioFetch(`/api/github/${encodeURIComponent(u)}`);
       if (res.ok) {
         const data = (await res.json()) as GitHubProfileData;
         setStats(data);
@@ -315,7 +320,7 @@ export function SkinBuilder({
     setPublishError("");
     try {
       const priceCents = Math.max(0, Math.round((parseFloat(priceDollars) || 0) * 100));
-      const res = await fetch("/api/skins", {
+      const res = await studioFetch("/api/skins", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

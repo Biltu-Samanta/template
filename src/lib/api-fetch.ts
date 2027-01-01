@@ -1,0 +1,2 @@
+import {supabase} from '@/integrations/supabase/client';
+export async function studioFetch(input:string,init?:RequestInit){const {data}=await supabase.auth.getSession();if(!data.session && input.startsWith("/api/drafts/")) return Response.json({error:"Sign in to save"},{status:401});const headers=new Headers(init?.headers);if(data.session)headers.set('Authorization',`Bearer ${data.session.access_token}`);return fetch(input,{...init,headers});}

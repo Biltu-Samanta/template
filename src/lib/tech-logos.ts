@@ -177,5 +177,7 @@ export const TECH_LOGOS: TechLogoMeta[] = [
 ];
 
 export function getTechLogo(id: string): TechLogoMeta {
-  return TECH_LOGOS.find((t) => t.id === id) ?? TECH_LOGOS[0];
+  const logo=TECH_LOGOS.find((t) => t.id === id) ?? TECH_LOGOS[0];
+  if(!logo) throw new Error("Technology catalog is empty");
+  return logo;
 }

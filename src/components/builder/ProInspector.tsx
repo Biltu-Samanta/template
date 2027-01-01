@@ -1,3 +1,4 @@
+import { validCanvasDimension } from "./template-customization";
 "use client";
 
 import { useState } from "react";
@@ -8,8 +9,6 @@ import {
   AlignEndVertical,
   AlignStartHorizontal,
   AlignStartVertical,
-  ArrowDown,
-  ArrowUp,
   ChevronDown,
   ChevronRight,
   ImagePlus,
@@ -43,7 +42,6 @@ interface Props {
   onUpdateNode: (patch: Partial<SceneNode>) => void;
   onUpdateCanvas: (patch: Partial<SceneCanvasConfig>) => void;
   onDeleteNode: () => void;
-  onLayerMove: (dir: "up" | "down" | "front" | "back") => void;
 }
 
 const ANIM_CARDS: { value: AnimationPreset; label: string; hint: string }[] = [
@@ -77,8 +75,8 @@ const SMART_VARS = [
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="space-y-2.5 border-b border-white/[0.06] pb-4 last:border-b-0">
-      <div className="text-[11px] font-semibold text-slate-300">{title}</div>
+    <div className="space-y-2.5 border-b border-border pb-4 last:border-b-0">
+      <div className="text-[11px] font-semibold text-foreground">{title}</div>
       {children}
     </div>
   );
@@ -96,11 +94,11 @@ function SwatchRow({
   return (
     <div className="space-y-2">
       {label && (
-        <div className="flex items-center justify-between text-[11px] text-slate-400">
+        <div className="flex items-center justify-between text-[11px] text-muted-foreground">
           <span>{label}</span>
-          <label className="relative flex cursor-pointer items-center gap-1.5 rounded-md border border-white/15 bg-[#080d12] px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+          <label className="relative flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-1.5 py-0.5 font-mono text-[10px] text-foreground">
             <span
-              className="inline-block h-3.5 w-3.5 rounded-sm border border-white/30"
+              className="inline-block h-3.5 w-3.5 rounded-sm border border-border"
               style={{ background: value }}
             />
             <input
@@ -123,8 +121,8 @@ function SwatchRow({
             style={{ background: hex }}
             className={`h-6 w-full rounded-md border transition cursor-pointer hover:scale-110 ${
               value.toLowerCase() === hex.toLowerCase()
-                ? "border-white ring-2 ring-emerald-400/70"
-                : "border-white/20"
+                ? "border-border ring-2 ring-primary/70"
+                : "border-border"
             }`}
           />
         ))}
@@ -144,13 +142,13 @@ function GradientPicker({
 }) {
   return (
     <div className="space-y-3">
-      <div className="flex rounded-lg border border-white/10 bg-[#080d12] p-0.5">
+      <div className="flex rounded-lg border border-border bg-card p-0.5">
         {((allowNone ? ["none", "solid", "gradient"] : ["solid", "gradient"]) as FillSpec["kind"][]).map((k) => (
           <button
             key={k}
             onClick={() => onChange({ ...fill, kind: k })}
             className={`flex-1 rounded-md py-1.5 text-[11px] font-semibold capitalize cursor-pointer transition ${
-              fill.kind === k ? "bg-white/15 text-white" : "text-slate-400 hover:text-slate-200"
+              fill.kind === k ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground"
             }`}
           >
             {k === "none" ? "Transparent" : k}
@@ -171,12 +169,12 @@ function GradientPicker({
                 onClick={() => onChange({ ...fill, kind: "gradient", gradient: gp.spec })}
                 title={gp.name}
                 style={{ background: gradientToCss(gp.spec) }}
-                className="h-9 rounded-lg border border-white/25 transition hover:scale-105 cursor-pointer"
+                className="h-9 rounded-lg border border-border transition hover:scale-105 cursor-pointer"
               />
             ))}
           </div>
           <div className="space-y-1.5">
-            <div className="flex justify-between text-[11px] text-slate-400">
+            <div className="flex justify-between text-[11px] text-muted-foreground">
               <span>Angle</span>
               <span className="font-mono">{fill.gradient.angle}°</span>
             </div>
@@ -188,14 +186,14 @@ function GradientPicker({
               onChange={(e) =>
                 onChange({ ...fill, gradient: { ...fill.gradient, angle: Number(e.target.value) } })
               }
-              className="w-full accent-emerald-400"
+              className="w-full accent-primary"
             />
           </div>
           <div className="flex items-center gap-2">
             {fill.gradient.stops.map((st, idx) => (
-              <label key={idx} className="relative flex flex-1 flex-col items-center gap-1 rounded-lg border border-white/15 bg-[#080d12] p-1.5 cursor-pointer">
+              <label key={idx} className="relative flex flex-1 flex-col items-center gap-1 rounded-lg border border-border bg-card p-1.5 cursor-pointer">
                 <span
-                  className="block h-5 w-full rounded border border-white/30"
+                  className="block h-5 w-full rounded border border-border"
                   style={{ background: st.color }}
                 />
                 <input
@@ -203,12 +201,12 @@ function GradientPicker({
                   value={st.color.slice(0, 7)}
                   onChange={(e) => {
                     const stops = [...fill.gradient.stops];
-                    stops[idx] = { ...stops[idx], color: e.target.value };
+                    stops[idx] = { ...st, color: e.target.value };
                     onChange({ ...fill, gradient: { ...fill.gradient, stops } });
                   }}
                   className="sr-only"
                 />
-                <span className="font-mono text-[9px] text-slate-400">{st.offset}%</span>
+                <span className="font-mono text-[9px] text-muted-foreground">{st.offset}%</span>
               </label>
             ))}
           </div>
@@ -226,7 +224,6 @@ export function ProInspector({
   onUpdateNode,
   onUpdateCanvas,
   onDeleteNode,
-  onLayerMove,
 }: Props) {
   const [showAdvancedAnim, setShowAdvancedAnim] = useState(false);
 
@@ -248,18 +245,25 @@ export function ProInspector({
   // When nothing is selected: Clean Canvas & Theme Studio!
   if (!node) {
     return (
-      <aside className="flex h-full w-[308px] shrink-0 flex-col border-l border-white/[0.08] bg-[#0d131a]">
-        <div className="border-b border-white/[0.08] px-4 py-3.5">
-          <div className="flex items-center gap-2 text-sm font-bold text-white">
-            <Sparkles className="h-4 w-4 text-emerald-400" />
+      <aside className="flex h-full w-[308px] shrink-0 flex-col border-l border-border bg-card">
+        <div className="border-b border-border px-4 py-3.5">
+          <div className="flex items-center gap-2 text-sm font-bold text-foreground">
+            <Sparkles className="h-4 w-4 text-primary" />
             Canvas &amp; Theme
           </div>
-          <p className="mt-0.5 text-[11px] text-slate-400">
+          <p className="mt-0.5 text-[11px] text-muted-foreground">
             Click any element to customize it, or style the entire skin here.
           </p>
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 space-y-5">
+          <Section title="Custom Canvas Size">
+            <div className="grid grid-cols-2 gap-2">
+              {(["width", "height"] as const).map((dimension) => <label key={dimension} className="text-xs text-muted-foreground">{dimension}
+                <input aria-label={`Canvas ${dimension}`} type="number" min={100} max={4000} value={canvas[dimension]} onChange={(event) => { const value = Number(event.target.value); if (validCanvasDimension(value)) onUpdateCanvas({ [dimension]: Math.round(value) }); }} className="mt-1 w-full rounded-md border border-border p-2 text-foreground"/>
+              </label>)}
+            </div>
+          </Section>
           <Section title="Canvas Size Preset">
             <div className="grid grid-cols-3 gap-1.5">
               {CANVAS_SIZES.map((cs) => (
@@ -268,12 +272,12 @@ export function ProInspector({
                   onClick={() => onUpdateCanvas({ width: cs.w, height: cs.h })}
                   className={`rounded-xl border px-2 py-2 text-center transition cursor-pointer ${
                     canvas.height === cs.h
-                      ? "border-emerald-400/50 bg-emerald-500/15 text-emerald-200"
-                      : "border-white/10 bg-[#090e14] text-slate-300 hover:border-white/25"
+                      ? "border-primary/50 bg-primary/15 text-primary"
+                      : "border-border bg-card text-foreground hover:border-border"
                   }`}
                 >
                   <div className="text-[11px] font-semibold leading-tight">{cs.label}</div>
-                  <div className="mt-0.5 font-mono text-[9px] text-slate-400">{cs.w}×{cs.h}</div>
+                  <div className="mt-0.5 font-mono text-[9px] text-muted-foreground">{cs.w}×{cs.h}</div>
                 </button>
               ))}
             </div>
@@ -300,8 +304,8 @@ export function ProInspector({
                   onClick={() => onUpdateCanvas({ globalAnimationSpeed: Number(v) })}
                   className={`rounded-lg border py-1.5 font-mono text-xs font-semibold cursor-pointer ${
                     Math.abs(canvas.globalAnimationSpeed - Number(v)) < 0.05
-                      ? "border-cyan-400/60 bg-cyan-500/15 text-cyan-200"
-                      : "border-white/10 bg-[#090e14] text-slate-300"
+                      ? "border-primary/60 bg-primary/15 text-primary"
+                      : "border-border bg-card text-foreground"
                   }`}
                 >
                   {lbl}
@@ -315,31 +319,31 @@ export function ProInspector({
               step={0.05}
               value={canvas.globalAnimationSpeed}
               onChange={(e) => onUpdateCanvas({ globalAnimationSpeed: Number(e.target.value) })}
-              className="w-full accent-cyan-400"
+              className="w-full accent-primary"
             />
           </Section>
 
           <Section title="Surface Texture">
-            <label className="flex items-center justify-between rounded-xl border border-white/10 bg-[#090e14] px-3 py-2.5 text-xs text-slate-200 cursor-pointer">
+            <label className="flex items-center justify-between rounded-xl border border-border bg-card px-3 py-2.5 text-xs text-foreground cursor-pointer">
               <span>Subtle Micro-Grid</span>
               <input
                 type="checkbox"
                 checked={canvas.showGrid}
                 onChange={(e) => onUpdateCanvas({ showGrid: e.target.checked })}
-                className="h-4 w-4 accent-emerald-400"
+                className="h-4 w-4 accent-primary"
               />
             </label>
-            <label className="flex items-center justify-between rounded-xl border border-white/10 bg-[#090e14] px-3 py-2.5 text-xs text-slate-200 cursor-pointer">
+            <label className="flex items-center justify-between rounded-xl border border-border bg-card px-3 py-2.5 text-xs text-foreground cursor-pointer">
               <span>CRT Scanlines</span>
               <input
                 type="checkbox"
                 checked={canvas.showScanlines}
                 onChange={(e) => onUpdateCanvas({ showScanlines: e.target.checked })}
-                className="h-4 w-4 accent-emerald-400"
+                className="h-4 w-4 accent-primary"
               />
             </label>
             <div className="space-y-1 pt-1">
-              <div className="flex justify-between text-[11px] text-slate-400">
+              <div className="flex justify-between text-[11px] text-muted-foreground">
                 <span>Corner Radius</span>
                 <span className="font-mono">{canvas.borderRadius}px</span>
               </div>
@@ -349,7 +353,7 @@ export function ProInspector({
                 max={36}
                 value={canvas.borderRadius}
                 onChange={(e) => onUpdateCanvas({ borderRadius: Number(e.target.value) })}
-                className="w-full accent-emerald-400"
+                className="w-full accent-primary"
               />
             </div>
           </Section>
@@ -359,22 +363,22 @@ export function ProInspector({
   }
 
   return (
-    <aside className="flex h-full w-[308px] shrink-0 flex-col border-l border-white/[0.08] bg-[#0d131a]">
+    <aside className="flex h-full w-[308px] shrink-0 flex-col border-l border-border bg-card">
       {/* Clean header */}
-      <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-3">
+      <div className="flex items-center justify-between border-b border-border px-4 py-3">
         <div className="min-w-0 flex-1">
-          <div className="text-[10px] font-mono uppercase tracking-wider text-emerald-400">
+          <div className="text-[10px] font-mono uppercase tracking-wider text-primary">
             {node.type.replace("_", " ")}
           </div>
           <input
             value={node.name}
             onChange={(e) => onUpdateNode({ name: e.target.value })}
-            className="w-full bg-transparent text-sm font-bold text-white outline-none"
+            className="w-full bg-transparent text-sm font-bold text-foreground outline-hidden"
           />
         </div>
         <button
           onClick={onDeleteNode}
-          className="rounded-lg p-2 text-slate-400 hover:bg-rose-500/20 hover:text-rose-300 cursor-pointer"
+          className="rounded-lg p-2 text-muted-foreground hover:bg-destructive/20 hover:text-destructive cursor-pointer"
           title="Delete element"
         >
           <Trash2 className="h-4 w-4" />
@@ -382,7 +386,7 @@ export function ProInspector({
       </div>
 
       {/* 3 Clean Pill Tabs */}
-      <div className="grid grid-cols-3 gap-1 border-b border-white/[0.08] bg-[#0a1016] p-2">
+      <div className="grid grid-cols-3 gap-1 border-b border-border bg-card p-2">
         {(
           [
             ["design", "Design"],
@@ -395,8 +399,8 @@ export function ProInspector({
             onClick={() => onTabChange(k)}
             className={`rounded-lg py-1.5 text-xs font-semibold cursor-pointer transition ${
               activeTab === k
-                ? "bg-emerald-400 text-[#031510] shadow"
-                : "text-slate-400 hover:bg-white/5 hover:text-white"
+                ? "bg-primary text-primary-foreground shadow"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground"
             }`}
           >
             {lbl}
@@ -415,14 +419,14 @@ export function ProInspector({
                     rows={3}
                     value={node.text}
                     onChange={(e) => onUpdateNode({ text: e.target.value } as Partial<SceneNode>)}
-                    className="w-full rounded-xl border border-white/10 bg-[#080d12] p-2.5 text-xs text-white outline-none focus:border-emerald-400/60"
+                    className="w-full rounded-xl border border-border bg-card p-2.5 text-xs text-foreground outline-hidden focus:border-primary/60"
                   />
                   <div className="flex flex-wrap gap-1">
                     {SMART_VARS.map(([lbl, token]) => (
                       <button
                         key={token}
                         onClick={() => onUpdateNode({ text: `${node.text} ${token}` } as Partial<SceneNode>)}
-                        className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-medium text-cyan-300 hover:border-cyan-400/40 cursor-pointer"
+                        className="rounded-md border border-border bg-muted px-2 py-0.5 text-[10px] font-medium text-primary hover:border-primary/40 cursor-pointer"
                       >
                         + {lbl}
                       </button>
@@ -434,7 +438,7 @@ export function ProInspector({
                   <select
                     value={node.fontFamily}
                     onChange={(e) => onUpdateNode({ fontFamily: e.target.value } as Partial<SceneNode>)}
-                    className="w-full rounded-xl border border-white/10 bg-[#080d12] px-3 py-2 text-xs text-white outline-none"
+                    className="w-full rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground outline-hidden"
                   >
                     {FONT_OPTIONS.map((f) => (
                       <option key={f.label} value={f.value}>{f.label}</option>
@@ -442,16 +446,16 @@ export function ProInspector({
                   </select>
                   <div className="grid grid-cols-2 gap-3 pt-1">
                     <div>
-                      <div className="flex justify-between text-[11px] text-slate-400">
-                        <span>Size</span><span className="font-mono text-white">{node.fontSize}px</span>
+                      <div className="flex justify-between text-[11px] text-muted-foreground">
+                        <span>Size</span><span className="font-mono text-foreground">{node.fontSize}px</span>
                       </div>
-                      <input type="range" min={8} max={64} value={node.fontSize} onChange={(e) => onUpdateNode({ fontSize: Number(e.target.value) } as Partial<SceneNode>)} className="w-full accent-emerald-400" />
+                      <input type="range" min={8} max={64} value={node.fontSize} onChange={(e) => onUpdateNode({ fontSize: Number(e.target.value) } as Partial<SceneNode>)} className="w-full accent-primary" />
                     </div>
                     <div>
-                      <div className="flex justify-between text-[11px] text-slate-400">
-                        <span>Weight</span><span className="font-mono text-white">{node.fontWeight}</span>
+                      <div className="flex justify-between text-[11px] text-muted-foreground">
+                        <span>Weight</span><span className="font-mono text-foreground">{node.fontWeight}</span>
                       </div>
-                      <input type="range" min={400} max={900} step={100} value={node.fontWeight} onChange={(e) => onUpdateNode({ fontWeight: Number(e.target.value) } as Partial<SceneNode>)} className="w-full accent-emerald-400" />
+                      <input type="range" min={400} max={900} step={100} value={node.fontWeight} onChange={(e) => onUpdateNode({ fontWeight: Number(e.target.value) } as Partial<SceneNode>)} className="w-full accent-primary" />
                     </div>
                   </div>
                 </Section>
@@ -463,7 +467,7 @@ export function ProInspector({
                     label="Solid color"
                   />
                   <div className="pt-1">
-                    <div className="mb-1.5 text-[11px] text-slate-400">1-Click Gradient Text</div>
+                    <div className="mb-1.5 text-[11px] text-muted-foreground">1-Click Gradient Text</div>
                     <div className="grid grid-cols-4 gap-1.5">
                       {TEXT_GRADIENT_PRESETS.map((gp) => (
                         <button
@@ -471,7 +475,7 @@ export function ProInspector({
                           onClick={() => onUpdateNode({ textGradient: gp.spec } as Partial<SceneNode>)}
                           style={{ background: gradientToCss(gp.spec) }}
                           title={gp.name}
-                          className="h-8 rounded-lg border border-white/25 cursor-pointer hover:scale-105 transition"
+                          className="h-8 rounded-lg border border-border cursor-pointer hover:scale-105 transition"
                         />
                       ))}
                     </div>
@@ -496,14 +500,14 @@ export function ProInspector({
                         roles: e.target.value.split("\n").map((s) => s.trim()).filter(Boolean),
                       } as Partial<SceneNode>)
                     }
-                    className="w-full rounded-xl border border-white/10 bg-[#080d12] p-2.5 text-xs text-white outline-none"
+                    className="w-full rounded-xl border border-border bg-card p-2.5 text-xs text-foreground outline-hidden"
                     placeholder="One role per line"
                   />
-                  <div className="flex justify-between text-[11px] text-slate-400">
+                  <div className="flex justify-between text-[11px] text-muted-foreground">
                     <span>Typing Speed</span>
-                    <span className="font-mono text-emerald-300">{node.cycleSeconds}s / role</span>
+                    <span className="font-mono text-primary">{node.cycleSeconds}s / role</span>
                   </div>
-                  <input type="range" min={1.2} max={8} step={0.2} value={node.cycleSeconds} onChange={(e) => onUpdateNode({ cycleSeconds: Number(e.target.value) } as Partial<SceneNode>)} className="w-full accent-emerald-400" />
+                  <input type="range" min={1.2} max={8} step={0.2} value={node.cycleSeconds} onChange={(e) => onUpdateNode({ cycleSeconds: Number(e.target.value) } as Partial<SceneNode>)} className="w-full accent-primary" />
                 </Section>
                 <Section title="Text Color">
                   <SwatchRow value={node.textColor} onChange={(textColor) => onUpdateNode({ textColor } as Partial<SceneNode>)} />
@@ -515,22 +519,22 @@ export function ProInspector({
             {node.type === "image" && (
               <>
                 <Section title="Photo Source">
-                  <label className="flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border border-dashed border-emerald-400/45 bg-emerald-500/[0.06] py-5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/15 transition">
+                  <label className="flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border border-dashed border-primary/45 bg-primary/[0.06] py-5 text-xs font-semibold text-primary hover:bg-primary/15 transition">
                     <ImagePlus className="h-5 w-5" />
                     Upload Custom Image
-                    <span className="text-[10px] font-normal text-slate-400">PNG, JPG, WebP (max 400 KB)</span>
+                    <span className="text-[10px] font-normal text-muted-foreground">PNG, JPG, WebP (max 400 KB)</span>
                     <input type="file" accept="image/*" className="hidden" onChange={(e) => uploadPhoto(e.target.files?.[0])} />
                   </label>
                   <div className="grid grid-cols-2 gap-1.5">
                     <button
                       onClick={() => onUpdateNode({ sourceMode: "github_avatar", customDataUri: null } as Partial<SceneNode>)}
-                      className={`rounded-lg border py-2 text-xs font-semibold cursor-pointer ${node.sourceMode === "github_avatar" ? "border-emerald-400/50 bg-emerald-500/15 text-emerald-200" : "border-white/10 bg-[#090e14] text-slate-300"}`}
+                      className={`rounded-lg border py-2 text-xs font-semibold cursor-pointer ${node.sourceMode === "github_avatar" ? "border-primary/50 bg-primary/15 text-primary" : "border-border bg-card text-foreground"}`}
                     >
                       GitHub Photo
                     </button>
                     <button
                       onClick={() => onUpdateNode({ objectFit: node.objectFit === "cover" ? "contain" : "cover" } as Partial<SceneNode>)}
-                      className="rounded-lg border border-white/10 bg-[#090e14] py-2 text-xs font-semibold text-slate-300 hover:text-white cursor-pointer"
+                      className="rounded-lg border border-border bg-card py-2 text-xs font-semibold text-foreground hover:text-foreground cursor-pointer"
                     >
                       Fit: {node.objectFit}
                     </button>
@@ -546,15 +550,15 @@ export function ProInspector({
                       <button
                         key={String(lbl)}
                         onClick={() => onUpdateNode({ borderRadius: Number(r) })}
-                        className="rounded-lg border border-white/10 bg-[#090e14] py-1.5 text-xs text-slate-200 hover:border-emerald-400/40 cursor-pointer"
+                        className="rounded-lg border border-border bg-card py-1.5 text-xs text-foreground hover:border-primary/40 cursor-pointer"
                       >
                         {lbl}
                       </button>
                     ))}
                   </div>
-                  <label className="flex items-center justify-between pt-1 text-xs text-slate-300 cursor-pointer">
+                  <label className="flex items-center justify-between pt-1 text-xs text-foreground cursor-pointer">
                     <span>Corner Reticles</span>
-                    <input type="checkbox" checked={node.showReticles} onChange={(e) => onUpdateNode({ showReticles: e.target.checked } as Partial<SceneNode>)} className="h-4 w-4 accent-emerald-400" />
+                    <input type="checkbox" checked={node.showReticles} onChange={(e) => onUpdateNode({ showReticles: e.target.checked } as Partial<SceneNode>)} className="h-4 w-4 accent-primary" />
                   </label>
                 </Section>
               </>
@@ -585,8 +589,8 @@ export function ProInspector({
                         }}
                         className={`rounded-xl border py-2 text-[11px] font-semibold cursor-pointer ${
                           node.displayMode === dm
-                            ? "border-emerald-400/60 bg-emerald-500/15 text-emerald-200"
-                            : "border-white/10 bg-[#090e14] text-slate-300"
+                            ? "border-primary/60 bg-primary/15 text-primary"
+                            : "border-border bg-card text-foreground"
                         }`}
                       >
                         {label}
@@ -596,7 +600,7 @@ export function ProInspector({
                   <input
                     value={node.label}
                     onChange={(e) => onUpdateNode({ label: e.target.value } as Partial<SceneNode>)}
-                    className="w-full rounded-xl border border-white/10 bg-[#080d12] px-3 py-2 text-xs text-white outline-none"
+                    className="w-full rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground outline-hidden"
                     placeholder="Label text"
                   />
                 </Section>
@@ -615,8 +619,8 @@ export function ProInspector({
                         }
                         className={`flex h-9 items-center justify-center rounded-lg border cursor-pointer transition ${
                           node.techId === lg.id
-                            ? "border-emerald-400 bg-emerald-500/15"
-                            : "border-white/10 bg-[#090e14] hover:border-white/30"
+                            ? "border-primary bg-primary/15"
+                            : "border-border bg-card hover:border-border"
                         }`}
                       >
                         <svg width="16" height="16" viewBox="0 0 24 24" dangerouslySetInnerHTML={{ __html: lg.paths(lg.defaultColor) }} />
@@ -634,13 +638,13 @@ export function ProInspector({
             {node.type === "stat_card" && (
               <>
                 <Section title="Live GitHub Metric">
-                  <select value={node.metric} onChange={(e) => onUpdateNode({ metric: e.target.value } as Partial<SceneNode>)} className="w-full rounded-xl border border-white/10 bg-[#080d12] px-3 py-2 text-xs text-white">
+                  <select value={node.metric} onChange={(e) => onUpdateNode({ metric: e.target.value } as Partial<SceneNode>)} className="w-full rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground">
                     {["contributions", "public_repos", "own_repos", "best_streak", "current_streak", "stars", "forks", "followers", "active_days"].map((m) => (
                       <option key={m} value={m}>{m.replace("_", " ")}</option>
                     ))}
                   </select>
-                  <input value={node.label} onChange={(e) => onUpdateNode({ label: e.target.value } as Partial<SceneNode>)} className="w-full rounded-xl border border-white/10 bg-[#080d12] px-3 py-2 text-xs text-white" placeholder="Label" />
-                  <input value={node.sublabel} onChange={(e) => onUpdateNode({ sublabel: e.target.value } as Partial<SceneNode>)} className="w-full rounded-xl border border-white/10 bg-[#080d12] px-3 py-2 text-xs text-white" placeholder="Sublabel" />
+                  <input value={node.label} onChange={(e) => onUpdateNode({ label: e.target.value } as Partial<SceneNode>)} className="w-full rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground" placeholder="Label" />
+                  <input value={node.sublabel} onChange={(e) => onUpdateNode({ sublabel: e.target.value } as Partial<SceneNode>)} className="w-full rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground" placeholder="Sublabel" />
                 </Section>
                 <Section title="Accent Color">
                   <SwatchRow value={node.accentColor} onChange={(accentColor) => onUpdateNode({ accentColor } as Partial<SceneNode>)} />
@@ -656,15 +660,15 @@ export function ProInspector({
                       <button
                         key={i}
                         onClick={() => onUpdateNode({ repoIndex: i } as Partial<SceneNode>)}
-                        className={`rounded-lg border py-2 font-mono text-xs font-bold cursor-pointer ${node.repoIndex === i ? "border-emerald-400 bg-emerald-500/15 text-emerald-200" : "border-white/10 bg-[#090e14] text-slate-300"}`}
+                        className={`rounded-lg border py-2 font-mono text-xs font-bold cursor-pointer ${node.repoIndex === i ? "border-primary bg-primary/15 text-primary" : "border-border bg-card text-foreground"}`}
                       >
                         #{i + 1}
                       </button>
                     ))}
                   </div>
-                  <label className="flex items-center justify-between pt-1 text-xs text-slate-300 cursor-pointer">
+                  <label className="flex items-center justify-between pt-1 text-xs text-foreground cursor-pointer">
                     <span>Show Pixel Sprite</span>
-                    <input type="checkbox" checked={node.showSprite} onChange={(e) => onUpdateNode({ showSprite: e.target.checked } as Partial<SceneNode>)} className="h-4 w-4 accent-emerald-400" />
+                    <input type="checkbox" checked={node.showSprite} onChange={(e) => onUpdateNode({ showSprite: e.target.checked } as Partial<SceneNode>)} className="h-4 w-4 accent-primary" />
                   </label>
                 </Section>
                 <Section title="Accent Color">
@@ -677,16 +681,16 @@ export function ProInspector({
               <Section title="Trace Style & Speed">
                 <div className="grid grid-cols-3 gap-1.5">
                   {(["pcb", "straight", "dashed"] as const).map((v) => (
-                    <button key={v} onClick={() => onUpdateNode({ variant: v } as Partial<SceneNode>)} className={`rounded-lg border py-1.5 text-xs uppercase font-mono cursor-pointer ${node.variant === v ? "border-emerald-400 bg-emerald-500/15 text-emerald-200" : "border-white/10 bg-[#090e14] text-slate-300"}`}>
+                    <button key={v} onClick={() => onUpdateNode({ variant: v } as Partial<SceneNode>)} className={`rounded-lg border py-1.5 text-xs uppercase font-mono cursor-pointer ${node.variant === v ? "border-primary bg-primary/15 text-primary" : "border-border bg-card text-foreground"}`}>
                       {v}
                     </button>
                   ))}
                 </div>
                 <SwatchRow value={node.strokeColor} onChange={(strokeColor) => onUpdateNode({ strokeColor } as Partial<SceneNode>)} label="Trace Color" />
-                <div className="flex justify-between text-[11px] text-slate-400">
-                  <span>Pulse Speed</span><span className="font-mono text-white">{node.packetSpeed}s</span>
+                <div className="flex justify-between text-[11px] text-muted-foreground">
+                  <span>Pulse Speed</span><span className="font-mono text-foreground">{node.packetSpeed}s</span>
                 </div>
-                <input type="range" min={0.8} max={10} step={0.2} value={node.packetSpeed} onChange={(e) => onUpdateNode({ packetSpeed: Number(e.target.value) } as Partial<SceneNode>)} className="w-full accent-emerald-400" />
+                <input type="range" min={0.8} max={10} step={0.2} value={node.packetSpeed} onChange={(e) => onUpdateNode({ packetSpeed: Number(e.target.value) } as Partial<SceneNode>)} className="w-full accent-primary" />
               </Section>
             )}
 
@@ -705,10 +709,10 @@ export function ProInspector({
                 />
                 {node.type === "snake" && (
                   <>
-                    <div className="flex justify-between text-[11px] text-slate-400 pt-1">
-                      <span>Sweep Speed</span><span className="font-mono text-emerald-300">{node.sweepSeconds}s</span>
+                    <div className="flex justify-between text-[11px] text-muted-foreground pt-1">
+                      <span>Sweep Speed</span><span className="font-mono text-primary">{node.sweepSeconds}s</span>
                     </div>
-                    <input type="range" min={6} max={42} value={node.sweepSeconds} onChange={(e) => onUpdateNode({ sweepSeconds: Number(e.target.value) } as Partial<SceneNode>)} className="w-full accent-emerald-400" />
+                    <input type="range" min={6} max={42} value={node.sweepSeconds} onChange={(e) => onUpdateNode({ sweepSeconds: Number(e.target.value) } as Partial<SceneNode>)} className="w-full accent-primary" />
                   </>
                 )}
               </Section>
@@ -723,12 +727,12 @@ export function ProInspector({
             <Section title="Border & Glow">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <div className="flex justify-between text-[11px] text-slate-400"><span>Radius</span><span className="font-mono">{node.borderRadius}px</span></div>
-                  <input type="range" min={0} max={80} value={node.borderRadius} onChange={(e) => onUpdateNode({ borderRadius: Number(e.target.value) })} className="w-full accent-emerald-400" />
+                  <div className="flex justify-between text-[11px] text-muted-foreground"><span>Radius</span><span className="font-mono">{node.borderRadius}px</span></div>
+                  <input type="range" min={0} max={80} value={node.borderRadius} onChange={(e) => onUpdateNode({ borderRadius: Number(e.target.value) })} className="w-full accent-primary" />
                 </div>
                 <div>
-                  <div className="flex justify-between text-[11px] text-slate-400"><span>Glow</span><span className="font-mono">{node.shadowGlow}%</span></div>
-                  <input type="range" min={0} max={100} value={node.shadowGlow} onChange={(e) => onUpdateNode({ shadowGlow: Number(e.target.value) })} className="w-full accent-cyan-400" />
+                  <div className="flex justify-between text-[11px] text-muted-foreground"><span>Glow</span><span className="font-mono">{node.shadowGlow}%</span></div>
+                  <input type="range" min={0} max={100} value={node.shadowGlow} onChange={(e) => onUpdateNode({ shadowGlow: Number(e.target.value) })} className="w-full accent-primary" />
                 </div>
               </div>
               <SwatchRow value={node.borderColor} onChange={(borderColor) => onUpdateNode({ borderColor })} label="Border Color" />
@@ -752,14 +756,14 @@ export function ProInspector({
                       }
                       className={`flex items-center gap-2 rounded-xl border p-2.5 text-left transition cursor-pointer ${
                         active
-                          ? "border-emerald-400 bg-emerald-500/15 text-white"
-                          : "border-white/10 bg-[#090e14] text-slate-300 hover:border-white/25"
+                          ? "border-primary bg-primary/15 text-foreground"
+                          : "border-border bg-card text-foreground hover:border-border"
                       }`}
                     >
-                      <Zap className={`h-3.5 w-3.5 shrink-0 ${active ? "text-emerald-300" : "text-slate-500"}`} />
+                      <Zap className={`h-3.5 w-3.5 shrink-0 ${active ? "text-primary" : "text-muted-foreground"}`} />
                       <div>
                         <div className="text-xs font-semibold leading-tight">{card.label}</div>
-                        <div className="text-[10px] text-slate-400">{card.hint}</div>
+                        <div className="text-[10px] text-muted-foreground">{card.hint}</div>
                       </div>
                     </button>
                   );
@@ -777,17 +781,17 @@ export function ProInspector({
                     }
                     className={`rounded-lg border py-1.5 text-[11px] font-semibold cursor-pointer ${
                       Math.abs(node.animation.duration - sp.value) < 0.15
-                        ? "border-cyan-400 bg-cyan-500/15 text-cyan-200"
-                        : "border-white/10 bg-[#090e14] text-slate-300"
+                        ? "border-primary bg-primary/15 text-primary"
+                        : "border-border bg-card text-foreground"
                     }`}
                   >
                     {sp.label}
                   </button>
                 ))}
               </div>
-              <div className="flex justify-between pt-1 text-[11px] text-slate-400">
+              <div className="flex justify-between pt-1 text-[11px] text-muted-foreground">
                 <span>Custom Duration</span>
-                <span className="font-mono text-emerald-300">{node.animation.duration.toFixed(1)}s</span>
+                <span className="font-mono text-primary">{node.animation.duration.toFixed(1)}s</span>
               </div>
               <input
                 type="range"
@@ -798,40 +802,40 @@ export function ProInspector({
                 onChange={(e) =>
                   onUpdateNode({ animation: { ...node.animation, duration: Number(e.target.value) } })
                 }
-                className="w-full accent-emerald-400"
+                className="w-full accent-primary"
               />
             </Section>
 
             <div>
               <button
                 onClick={() => setShowAdvancedAnim((s) => !s)}
-                className="flex w-full items-center justify-between rounded-xl border border-white/10 bg-[#090e14] px-3 py-2 text-xs font-semibold text-slate-300 cursor-pointer"
+                className="flex w-full items-center justify-between rounded-xl border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground cursor-pointer"
               >
                 <span>Advanced Timing</span>
                 {showAdvancedAnim ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
               </button>
               {showAdvancedAnim && (
-                <div className="mt-2 space-y-3 rounded-xl border border-white/10 bg-[#090e14] p-3">
+                <div className="mt-2 space-y-3 rounded-xl border border-border bg-card p-3">
                   <div>
-                    <div className="flex justify-between text-[11px] text-slate-400">
+                    <div className="flex justify-between text-[11px] text-muted-foreground">
                       <span>Delay</span><span className="font-mono">{node.animation.delay.toFixed(1)}s</span>
                     </div>
-                    <input type="range" min={0} max={5} step={0.1} value={node.animation.delay} onChange={(e) => onUpdateNode({ animation: { ...node.animation, delay: Number(e.target.value) } })} className="w-full accent-cyan-400" />
+                    <input type="range" min={0} max={5} step={0.1} value={node.animation.delay} onChange={(e) => onUpdateNode({ animation: { ...node.animation, delay: Number(e.target.value) } })} className="w-full accent-primary" />
                   </div>
                   <div className="grid grid-cols-2 gap-1.5">
                     {EASINGS.map((es) => (
                       <button
                         key={es.value}
                         onClick={() => onUpdateNode({ animation: { ...node.animation, easing: es.value } })}
-                        className={`rounded-lg border py-1.5 text-[10.5px] font-medium cursor-pointer ${node.animation.easing === es.value ? "border-emerald-400 bg-emerald-500/15 text-emerald-200" : "border-white/10 text-slate-400"}`}
+                        className={`rounded-lg border py-1.5 text-[10.5px] font-medium cursor-pointer ${node.animation.easing === es.value ? "border-primary bg-primary/15 text-primary" : "border-border text-muted-foreground"}`}
                       >
                         {es.label}
                       </button>
                     ))}
                   </div>
-                  <label className="flex items-center justify-between text-xs text-slate-300 cursor-pointer">
+                  <label className="flex items-center justify-between text-xs text-foreground cursor-pointer">
                     <span>Reverse (Ping-Pong)</span>
-                    <input type="checkbox" checked={node.animation.alternate} onChange={(e) => onUpdateNode({ animation: { ...node.animation, alternate: e.target.checked } })} className="h-4 w-4 accent-emerald-400" />
+                    <input type="checkbox" checked={node.animation.alternate} onChange={(e) => onUpdateNode({ animation: { ...node.animation, alternate: e.target.checked } })} className="h-4 w-4 accent-primary" />
                   </label>
                 </div>
               )}
@@ -856,22 +860,13 @@ export function ProInspector({
                     <button
                       key={String(lbl)}
                       onClick={fn as () => void}
-                      className="flex flex-col items-center gap-1 rounded-xl border border-white/10 bg-[#090e14] py-2 text-[10px] text-slate-300 hover:border-emerald-400/40 hover:text-white cursor-pointer"
+                      className="flex flex-col items-center gap-1 rounded-xl border border-border bg-card py-2 text-[10px] text-foreground hover:border-primary/40 hover:text-foreground cursor-pointer"
                     >
-                      <Ico className="h-4 w-4 text-emerald-400" />
+                      <Ico className="h-4 w-4 text-primary" />
                       {String(lbl)}
                     </button>
                   );
                 })}
-              </div>
-            </Section>
-
-            <Section title="Layer Order">
-              <div className="grid grid-cols-2 gap-1.5">
-                <button onClick={() => onLayerMove("up")} className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-[#090e14] py-2 text-xs text-slate-200 hover:bg-white/10 cursor-pointer"><ArrowUp className="h-3.5 w-3.5" /> Forward</button>
-                <button onClick={() => onLayerMove("down")} className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-[#090e14] py-2 text-xs text-slate-200 hover:bg-white/10 cursor-pointer"><ArrowDown className="h-3.5 w-3.5" /> Backward</button>
-                <button onClick={() => onLayerMove("front")} className="rounded-lg border border-white/10 bg-[#090e14] py-2 text-xs text-slate-200 hover:bg-white/10 cursor-pointer">Bring to Front</button>
-                <button onClick={() => onLayerMove("back")} className="rounded-lg border border-white/10 bg-[#090e14] py-2 text-xs text-slate-200 hover:bg-white/10 cursor-pointer">Send to Back</button>
               </div>
             </Section>
 
@@ -885,20 +880,20 @@ export function ProInspector({
                     ["Y", node.y, (v: number) => onUpdateNode({ y: v })],
                   ] as const
                 ).map(([lbl, val, fn]) => (
-                  <label key={lbl} className="rounded-lg border border-white/10 bg-[#080d12] px-2.5 py-1.5">
-                    <span className="text-[9.5px] font-mono text-slate-500">{lbl}</span>
-                    <input type="number" value={Math.round(val)} onChange={(e) => fn(Number(e.target.value) || 0)} className="block w-full bg-transparent font-mono text-xs font-semibold text-white outline-none" />
+                  <label key={lbl} className="rounded-lg border border-border bg-card px-2.5 py-1.5">
+                    <span className="text-[9.5px] font-mono text-muted-foreground">{lbl}</span>
+                    <input type="number" value={Math.round(val)} onChange={(e) => fn(Number(e.target.value) || 0)} className="block w-full bg-transparent font-mono text-xs font-semibold text-foreground outline-hidden" />
                   </label>
                 ))}
               </div>
               <div className="grid grid-cols-2 gap-3 pt-1">
                 <div>
-                  <div className="flex justify-between text-[11px] text-slate-400"><span>Opacity</span><span className="font-mono">{Math.round(node.opacity * 100)}%</span></div>
-                  <input type="range" min={0.05} max={1} step={0.05} value={node.opacity} onChange={(e) => onUpdateNode({ opacity: Number(e.target.value) })} className="w-full accent-emerald-400" />
+                  <div className="flex justify-between text-[11px] text-muted-foreground"><span>Opacity</span><span className="font-mono">{Math.round(node.opacity * 100)}%</span></div>
+                  <input type="range" min={0.05} max={1} step={0.05} value={node.opacity} onChange={(e) => onUpdateNode({ opacity: Number(e.target.value) })} className="w-full accent-primary" />
                 </div>
                 <div>
-                  <div className="flex justify-between text-[11px] text-slate-400"><span>Rotate</span><span className="font-mono">{node.rotation}°</span></div>
-                  <input type="range" min={-180} max={180} value={node.rotation} onChange={(e) => onUpdateNode({ rotation: Number(e.target.value) })} className="w-full accent-cyan-400" />
+                  <div className="flex justify-between text-[11px] text-muted-foreground"><span>Rotate</span><span className="font-mono">{node.rotation}°</span></div>
+                  <input type="range" min={-180} max={180} value={node.rotation} onChange={(e) => onUpdateNode({ rotation: Number(e.target.value) })} className="w-full accent-primary" />
                 </div>
               </div>
             </Section>

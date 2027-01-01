@@ -1,7 +1,8 @@
+import { studioFetch } from "@/lib/api-fetch";
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/StudioLink";
 import {
   ArrowDown,
   ArrowUp,
@@ -33,6 +34,7 @@ import {
   Terminal,
   Type,
   Undo2,
+  SlidersHorizontal,
   Unlock,
   Waves,
   X,
@@ -51,8 +53,12 @@ import { TECH_LOGOS } from "@/lib/tech-logos";
 import { compileSceneSvg } from "@/lib/scene-compiler";
 import { buildAtomicPreset } from "@/lib/scene-presets";
 import { ReadmeExportModal } from "@/components/ReadmeExportModal";
+import { withBlankCanvasText, withTemplateFont } from "./template-customization";
+import { canvasFitZoom } from "./canvas-fit";
 import { ContextualToolbar } from "./ContextualToolbar";
 import { ProInspector } from "./ProInspector";
+import { LayerOrderControls } from "./LayerOrderControls";
+import { reorderLayers, type LayerMove } from "./layer-order";
 import { SimpleStudioPanel, type ThemeShuffle } from "./SimpleStudioPanel";
 
 type ResizeHandle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
@@ -102,7 +108,7 @@ function makeNode(kind: string, techId?: string): SceneNode {
       borderWidth: 0,
       fill: { ...solidFill("transparent"), kind: "none" },
       text: "New Heading",
-      fontFamily: FONT_OPTIONS[1].value,
+      fontFamily: (FONT_OPTIONS[1]?.value ?? "monospace"),
       fontSize: 34,
       fontWeight: 800,
       letterSpacing: -0.5,
@@ -122,7 +128,7 @@ function makeNode(kind: string, techId?: string): SceneNode {
       borderWidth: 0,
       fill: { ...solidFill("transparent"), kind: "none" },
       text: "{{contributions}} contributions this year",
-      fontFamily: FONT_OPTIONS[0].value,
+      fontFamily: (FONT_OPTIONS[0]?.value ?? "monospace"),
       fontSize: 13,
       fontWeight: 600,
       letterSpacing: 0.2,
@@ -143,7 +149,7 @@ function makeNode(kind: string, techId?: string): SceneNode {
       fill: { ...solidFill("transparent"), kind: "none" },
       prefix: "> ",
       roles: ["Backend Engineer", "Full-Stack Developer", "AI Explorer"],
-      fontFamily: FONT_OPTIONS[0].value,
+      fontFamily: (FONT_OPTIONS[0]?.value ?? "monospace"),
       fontSize: 15,
       fontWeight: 700,
       textColor: "#34d399",
@@ -213,6 +219,7 @@ function makeNode(kind: string, techId?: string): SceneNode {
   }
   if (kind === "tech") {
     const logo = TECH_LOGOS.find((t) => t.id === techId) || TECH_LOGOS[0];
+    if (!logo) throw new Error("No technology logos available");
     return {
       ...common,
       name: logo.label,
@@ -225,7 +232,7 @@ function makeNode(kind: string, techId?: string): SceneNode {
       displayMode: "both",
       iconColor: logo.defaultColor,
       iconSize: 16,
-      fontFamily: FONT_OPTIONS[0].value,
+      fontFamily: (FONT_OPTIONS[0]?.value ?? "monospace"),
       fontSize: 11,
       textColor: "#e6edf3",
       gap: 8,
@@ -244,7 +251,7 @@ function makeNode(kind: string, techId?: string): SceneNode {
       accentColor: "#34d399",
       valueColor: "#e6edf3",
       labelColor: "#9fb1ad",
-      fontFamily: FONT_OPTIONS[0].value,
+      fontFamily: (FONT_OPTIONS[0]?.value ?? "monospace"),
       valueSize: 28,
     };
   }
@@ -259,7 +266,7 @@ function makeNode(kind: string, techId?: string): SceneNode {
       barHeight: 11,
       showLegend: true,
       labelColor: "#cbd5e1",
-      fontFamily: FONT_OPTIONS[0].value,
+      fontFamily: (FONT_OPTIONS[0]?.value ?? "monospace"),
     };
   }
   if (kind === "repo") {
@@ -275,7 +282,7 @@ function makeNode(kind: string, techId?: string): SceneNode {
       descColor: "#9fb1ad",
       metaColor: "#64748b",
       showSprite: true,
-      fontFamily: FONT_OPTIONS[0].value,
+      fontFamily: (FONT_OPTIONS[0]?.value ?? "monospace"),
     };
   }
   if (kind === "divider") {
@@ -308,7 +315,7 @@ function makeNode(kind: string, techId?: string): SceneNode {
       accentTertiary: "#818cf8",
       baseColor: "#142124",
       labelColor: "#9fb1ad",
-      fontFamily: FONT_OPTIONS[0].value,
+      fontFamily: (FONT_OPTIONS[0]?.value ?? "monospace"),
     };
   }
   return {
@@ -324,7 +331,7 @@ function makeNode(kind: string, techId?: string): SceneNode {
     emptyCellColor: "#132224",
     labelColor: "#9fb1ad",
     sweepSeconds: 22,
-    fontFamily: FONT_OPTIONS[0].value,
+    fontFamily: (FONT_OPTIONS[0]?.value ?? "monospace"),
   };
 }
 
@@ -359,6 +366,10 @@ export function ProEditor({
   const [editingTextId, setEditingTextId] = useState<string | null>(null);
   const [leftTab, setLeftTab] = useState<"elements" | "logos" | "templates" | "layers">("templates");
   const [drawerOpen, setDrawerOpen] = useState(true);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
+  useEffect(() => {
+    if (window.matchMedia("(max-width: 760px)").matches) setDrawerOpen(false);
+  }, []);
   const [editorMode, setEditorMode] = useState<"simple" | "pro">("simple");
   const [searchQuery, setSearchQuery] = useState("");
   const [inspectorTab, setInspectorTab] = useState<"design" | "animate" | "position">("design");
@@ -402,52 +413,60 @@ export function ProEditor({
     window.setTimeout(() => setToast((t) => (t?.msg === msg ? null : t)), 2800);
   }, []);
 
+  const zoomRef = useRef(zoom);
+  zoomRef.current=zoom;
+  useEffect(()=>{
+    const el=mainRef.current; if(!el) return;
+    const wheel=(e:WheelEvent)=>{
+      if(!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      const old=zoomRef.current;
+      const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?el.clientHeight:1);
+      const next=Math.max(.2,Math.min(2,old*Math.exp(-delta*.0015)));
+      const rect=el.getBoundingClientRect();const px=e.clientX-rect.left,py=e.clientY-rect.top;
+      const sx=(el.scrollLeft+px)*next/old-px,sy=(el.scrollTop+py)*next/old-py;
+      zoomRef.current=next;setZoom(next);requestAnimationFrame(()=>{el.scrollLeft=sx;el.scrollTop=sy;});
+    };
+    el.addEventListener("wheel",wheel,{passive:false});return ()=>el.removeEventListener("wheel",wheel);
+  },[]);
   const fitZoom = useCallback(() => {
     const el = mainRef.current;
     if (!el) return;
-    const availW = el.clientWidth - 96;
-    const availH = el.clientHeight - 72;
-    const fitW = availW / scene.canvas.width;
-    const fitH = scene.canvas.height <= 960 ? availH / scene.canvas.height : fitW;
-    const cap = scene.canvas.height > 960 ? 0.78 : 1.0;
-    const target = Math.max(0.42, Math.min(cap, Math.min(fitW, fitH)));
-    setZoom(Math.round(target * 100) / 100);
+    const padding = window.getComputedStyle(el);
+    const availW = el.clientWidth - parseFloat(padding.paddingLeft) - parseFloat(padding.paddingRight);
+    const availH = el.clientHeight - parseFloat(padding.paddingTop) - parseFloat(padding.paddingBottom);
+    setZoom(canvasFitZoom(availW, availH, scene.canvas.width, scene.canvas.height));
   }, [scene.canvas.width, scene.canvas.height]);
 
   useEffect(() => {
+    const el = mainRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => fitZoom());
+    observer.observe(el);
     fitZoom();
+    return () => observer.disconnect();
   }, [fitZoom]);
 
-  // Restore draft from localStorage on new/remix load
-  const draftKey = `gitskin-draft-${isNew ? "new" : initialSkin.slug}`;
+  const [draftReady,setDraftReady]=useState(false);
+  const draftKey = isNew ? "new" : initialSkin.slug;
   useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(draftKey);
-      if (raw) {
-        const parsed = JSON.parse(raw) as { scene?: SceneDocument; name?: string };
-        if (parsed.scene?.version === 2 && parsed.scene.nodes?.length) {
-          setScene(parsed.scene);
-          if (parsed.name) setSkinName(parsed.name);
-        }
-      }
-    } catch {
-      // Ignore storage errors
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    let active = true;
+    studioFetch(`/api/drafts/${encodeURIComponent(draftKey)}`).then(async res => {
+      if (!res.ok) return;
+      const {draft} = await res.json();
+      if (active && draft?.scene?.version === 2) { setScene(draft.scene); if(draft.name) setSkinName(draft.name); }
+    }).catch(() => {}).finally(()=>{if(active)setDraftReady(true);});
+    return () => { active = false; };
   }, [draftKey]);
-
-  // Auto-save draft seamlessly
   useEffect(() => {
+    if(!draftReady)return;
     const id = window.setTimeout(() => {
-      try {
-        window.localStorage.setItem(draftKey, JSON.stringify({ scene, name: skinName }));
-        setSavedAt("Saved");
-      } catch {
-        // Ignore quota errors
-      }
-    }, 650);
+      studioFetch(`/api/drafts/${encodeURIComponent(draftKey)}`, {method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({scene,name:skinName})})
+        .then(res => setSavedAt(res.ok ? "Saved" : res.status===401 ? "Sign in to save" : "Save failed"))
+        .catch(() => setSavedAt("Save failed"));
+    }, 900);
     return () => window.clearTimeout(id);
-  }, [scene, skinName, draftKey]);
+  }, [scene,skinName,draftKey,draftReady]);
 
   function applySimpleTheme(th: ThemeShuffle) {
     commit({
@@ -459,8 +478,12 @@ export function ProEditor({
       },
       nodes: scene.nodes.map((n) => {
         if (n.type === "text") {
-          return { ...n, textColor: n.fontSize >= 20 ? th.ink : th.muted };
+          return { ...n, textColor: n.fontSize >= 20 ? th.ink : th.muted, textGradient: null };
         }
+        if (n.type === "typing_text") return { ...n, textColor: th.ink, cursorColor: th.accent };
+        if (n.type === "tech_badge") return { ...n, textColor: th.ink, iconColor: th.accent };
+        if (n.type === "lang_bar") return { ...n, labelColor: th.muted };
+        if (n.type === "shape") return { ...n, fill: solidFill(th.card), borderColor: th.accent };
         if (n.type === "stat_card") {
           return { ...n, fill: solidFill(th.card), borderColor: th.accent, accentColor: th.accent, valueColor: th.ink, labelColor: th.muted };
         }
@@ -485,11 +508,7 @@ export function ProEditor({
   function applySimpleFont(fontFamily: string) {
     commit({
       ...scene,
-      nodes: scene.nodes.map((n) =>
-        n.type === "text" || n.type === "typing_text" || n.type === "tech_badge"
-          ? ({ ...n, fontFamily } as SceneNode)
-          : n
-      ),
+      nodes: withTemplateFont(scene.nodes, fontFamily),
     });
     showToast("Updated font pairing", true);
   }
@@ -530,6 +549,7 @@ export function ProEditor({
   function undo() {
     if (!history.length) return;
     const prev = history[history.length - 1];
+    if (!prev) return;
     setFuture((f) => [scene, ...f]);
     setHistory((h) => h.slice(0, -1));
     setScene(prev);
@@ -539,13 +559,16 @@ export function ProEditor({
   function redo() {
     if (!future.length) return;
     const nxt = future[0];
+    if (!nxt) return;
     setHistory((h) => [...h, scene]);
     setFuture((f) => f.slice(1));
     setScene(nxt);
   }
 
   function placeNode(kind: string, techId?: string, dropCoords?: { x: number; y: number }) {
-    const node = makeNode(kind, techId);
+    const created = makeNode(kind, techId);
+    const node = scene.canvas.background.kind === "solid" && scene.canvas.background.color.toLowerCase() === "#ffffff"
+      ? withBlankCanvasText(created) : created;
     if (dropCoords) {
       node.x = Math.max(0, Math.round(dropCoords.x - node.width / 2));
       node.y = Math.max(0, Math.round(dropCoords.y - node.height / 2));
@@ -601,16 +624,9 @@ export function ProEditor({
     showToast(`Duplicated "${orig.name}"`);
   }
 
-  function moveLayer(id: string, dir: "up" | "down" | "front" | "back") {
-    const idx = scene.nodes.findIndex((n) => n.id === id);
-    if (idx === -1) return;
-    const next = [...scene.nodes];
-    const [item] = next.splice(idx, 1);
-    if (dir === "up") next.splice(Math.min(next.length, idx + 1), 0, item);
-    else if (dir === "down") next.splice(Math.max(0, idx - 1), 0, item);
-    else if (dir === "front") next.push(item);
-    else next.unshift(item);
-    commit({ ...scene, nodes: next });
+  function moveLayer(id: string, dir: LayerMove) {
+    const next = reorderLayers(scene.nodes, id, dir);
+    if (next !== scene.nodes) commit({ ...scene, nodes: next });
   }
 
   // Handle Drag-from-Sidebar Drop onto exact Canvas (x, y)
@@ -755,7 +771,7 @@ export function ProEditor({
     if (!u) return;
     setLoadingUser(true);
     try {
-      const res = await fetch(`/api/github/${encodeURIComponent(u)}`);
+      const res = await studioFetch(`/api/github/${encodeURIComponent(u)}`);
       if (res.ok) {
         setStats((await res.json()) as GitHubProfileData);
         showToast(`Loaded @${u}`);
@@ -774,7 +790,8 @@ export function ProEditor({
     [compiledSvg]
   );
 
-  const origin = typeof window !== "undefined" ? window.location.origin : "http://127.0.0.1:3000";
+  const [origin,setOrigin] = useState("");
+  useEffect(()=>setOrigin(window.location.origin),[]);
   const slugPreview = publishedSlug || skinName.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-") || "custom-skin";
   const readmeCode = useMemo(() => {
     const u = encodeURIComponent(stats.username);
@@ -787,11 +804,11 @@ export function ProEditor({
     setPublishError("");
     try {
       const priceCents = Math.max(0, Math.round((parseFloat(priceDollars) || 0) * 100));
-      const res = await fetch("/api/skins", {
+      const res = await studioFetch("/api/skins", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          id: skinId,
+          id: isNew ? skinId : undefined,
           slug: skinName,
           name: skinName,
           tagline,
@@ -842,83 +859,63 @@ export function ProEditor({
   };
 
   return (
-    <div className="flex h-[calc(100vh-4rem)] flex-col overflow-hidden bg-[#0a0f14]">
-      {/* CLEAN TOP STUDIO BAR */}
-      <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] bg-[#0d131a] px-4">
-        <div className="flex items-center gap-2.5">
+    <div className="ed">
+      <header className="ed-bar">
+        <div className="ed-bar-left">
           <button
             onClick={() => setDrawerOpen((o) => !o)}
             title={drawerOpen ? "Collapse left panel" : "Open left panel"}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer"
+            aria-expanded={drawerOpen}
+            className="ed-icon"
           >
             {drawerOpen ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeftOpen className="h-4 w-4" />}
           </button>
-          <input
-            value={skinName}
-            onChange={(e) => setSkinName(e.target.value)}
-            aria-label="Design name"
-            className="w-40 rounded-lg border border-transparent bg-white/[0.04] px-2.5 py-1 text-sm font-bold text-white outline-none hover:border-white/15 focus:border-emerald-400/60"
-          />
-          {savedAt && (
-            <span className="hidden lg:inline text-[10px] font-mono text-emerald-400/80">● {savedAt}</span>
-          )}
-          <form
-            onSubmit={loadUser}
-            className="hidden sm:flex items-center gap-1 rounded-lg border border-white/10 bg-[#080d12] px-2 py-1"
-          >
-            <span className="font-mono text-xs text-emerald-400">@</span>
+          <input value={skinName} onChange={(e) => setSkinName(e.target.value)} aria-label="Design name" className="ed-name" />
+          {savedAt && <span className="hidden whitespace-nowrap font-mono text-[10px] text-muted-foreground xl:inline">Saved {savedAt}</span>}
+          <form onSubmit={loadUser} className="ed-user hidden sm:flex">
+            <span className="font-mono text-xs text-primary">@</span>
             <input
               value={usernameInput}
               onChange={(e) => setUsernameInput(e.target.value)}
-              className="w-24 bg-transparent font-mono text-xs text-white outline-none"
+              className="w-28 bg-transparent font-mono text-xs text-foreground outline-hidden"
+              aria-label="GitHub username"
               placeholder="username"
             />
-            <button type="submit" disabled={loadingUser} className="text-slate-400 hover:text-white cursor-pointer" title="Load GitHub profile">
+            <button type="submit" disabled={loadingUser} className="text-muted-foreground hover:text-foreground" title="Load GitHub profile">
               <Search className="h-3.5 w-3.5" />
             </button>
           </form>
         </div>
 
-        <div className="flex items-center gap-1.5">
-          <button onClick={undo} disabled={!history.length} title="Undo (Ctrl+Z)" className="rounded-lg p-1.5 text-slate-300 hover:bg-white/10 disabled:opacity-30 cursor-pointer">
+        <div className="ed-seg" role="group" aria-label="Editing mode">
+          {(["simple", "pro"] as const).map((m) => (
+            <button key={m} onClick={() => { setEditorMode(m); setInspectorOpen(true); if (window.matchMedia("(max-width: 760px)").matches) setDrawerOpen(false); }} aria-pressed={editorMode === m}>
+              {m === "simple" ? "Quick edit" : "Advanced"}
+            </button>
+          ))}
+        </div>
+
+        <div className="ed-bar-right">
+          <button onClick={undo} disabled={!history.length} title="Undo (Ctrl+Z)" aria-label="Undo" className="ed-icon">
             <Undo2 className="h-4 w-4" />
           </button>
-          <button onClick={redo} disabled={!future.length} title="Redo (Ctrl+Shift+Z)" className="rounded-lg p-1.5 text-slate-300 hover:bg-white/10 disabled:opacity-30 cursor-pointer">
+          <button onClick={redo} disabled={!future.length} title="Redo (Ctrl+Shift+Z)" aria-label="Redo" className="ed-icon">
             <Redo2 className="h-4 w-4" />
           </button>
-          <div className="mx-1 h-4 w-px bg-white/10" />
-          <div className="flex overflow-hidden rounded-lg border border-white/10 bg-[#080d12]">
-            {(["simple", "pro"] as const).map((m) => (
-              <button
-                key={m}
-                onClick={() => setEditorMode(m)}
-                className={`px-2.5 py-1 text-[11px] font-semibold capitalize cursor-pointer ${
-                  editorMode === m ? "bg-emerald-400 text-[#031510]" : "text-slate-400 hover:text-white"
-                }`}
-              >
-                {m}
-              </button>
-            ))}
-          </div>
-          <div className="mx-1 h-4 w-px bg-white/10" />
-          <button
-            onClick={() => setGhPreviewOpen(true)}
-            className="inline-flex items-center gap-1 rounded-lg border border-cyan-400/30 bg-cyan-500/10 px-2.5 py-1 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20 cursor-pointer"
-          >
-            <Monitor className="h-3.5 w-3.5" /> GitHub View
+          <span className="ed-sep" />
+          <button onClick={() => setGhPreviewOpen(true)} className="ed-chip">
+            <Monitor className="h-3.5 w-3.5" /> <span className="ed-label">GitHub View</span>
           </button>
-          <button
-            onClick={() => setAnimatePreview((a) => !a)}
-            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium cursor-pointer ${
-              animatePreview ? "bg-emerald-500/15 text-emerald-300" : "bg-white/5 text-slate-400"
-            }`}
-          >
-            {animatePreview ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
-            {animatePreview ? "Live Motion" : "Paused"}
+          <button onClick={() => setAnimatePreview((a) => !a)} aria-pressed={animatePreview} className="ed-chip">
+            {animatePreview ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+            <span className="ed-label">{animatePreview ? "Live Motion" : "Paused"}</span>
           </button>
-          <div className="mx-1 h-4 w-px bg-white/10" />
-          <button onClick={() => setExportOpen(true)} className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/10 cursor-pointer">
-            <Code2 className="h-3.5 w-3.5 text-cyan-400" /> Code
+          <button onClick={() => { setInspectorOpen((open) => !open); if (window.matchMedia("(max-width: 760px)").matches) setDrawerOpen(false); }} aria-expanded={inspectorOpen} className="ed-chip ed-settings-toggle">
+            <SlidersHorizontal className="h-3.5 w-3.5" /> <span className="ed-label">{inspectorOpen ? "Close settings" : "Design settings"}</span>
+          </button>
+          <span className="ed-sep" />
+          <button onClick={() => setExportOpen(true)} className="ed-chip ed-chip-ink">
+            {draftReady && <span data-testid="editor-ready" aria-hidden="true" className="sr-only">Editor ready</span>}<Code2 className="h-3.5 w-3.5" /> <span className="ed-label">Export code</span>
           </button>
           <button
             onClick={() => {
@@ -926,36 +923,25 @@ export function ProEditor({
               setPublishError("");
               setPublishOpen(true);
             }}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-400 px-3.5 py-1.5 text-xs font-bold text-[#031510] hover:bg-emerald-300 cursor-pointer"
+            className="ed-chip ed-chip-accent"
           >
             <Rocket className="h-3.5 w-3.5" /> Publish
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* 3-PANE STUDIO */}
-      <div className="flex flex-1 overflow-hidden">
-        {/* LEFT ICON + DRAWER (Canva style!) */}
-        <aside className="flex h-full shrink-0 border-r border-white/[0.08] bg-[#0d131a]">
-          {/* Vertical icon rail */}
-          <div className="flex w-16 flex-col items-center gap-1 border-r border-white/[0.06] bg-[#090e14] py-3">
+      <div className="ed-body">
+        <aside className="ed-left ed-panel" data-open={drawerOpen}>
+          <div className="ed-tabs" role="group" aria-label="Library">
             {(
               [
+                ["templates", LayoutTemplate, "Skins"],
                 ["elements", Shapes, "Add"],
                 ["logos", Sparkles, "Logos"],
-                ["templates", LayoutTemplate, "Skins"],
                 ["layers", Layers, "Layers"],
               ] as const
             ).map(([k, Icon, lbl]) => (
-              <button
-                key={k}
-                onClick={() => setLeftTab(k)}
-                className={`flex w-12 flex-col items-center gap-1 rounded-xl py-2 text-[10px] font-semibold cursor-pointer transition ${
-                  leftTab === k
-                    ? "bg-emerald-500/15 text-emerald-300"
-                    : "text-slate-400 hover:bg-white/5 hover:text-white"
-                }`}
-              >
+              <button key={k} onClick={() => { setLeftTab(k); setDrawerOpen(true); if (window.matchMedia("(max-width: 1100px)").matches) setInspectorOpen(false); }} aria-pressed={leftTab === k}>
                 <Icon className="h-4 w-4" />
                 {lbl}
               </button>
@@ -964,16 +950,20 @@ export function ProEditor({
 
           {/* Clean drawer content (collapsible for extra canvas room!) */}
           {drawerOpen && (
-          <div className="flex w-60 flex-col overflow-hidden">
+          <div className="ed-drawer">
+            <div className="flex items-center justify-between border-b border-border px-4 py-3">
+              <h2 className="font-display text-xl leading-none text-foreground">{leftTab === "templates" ? "Skin templates" : leftTab === "elements" ? "Add elements" : leftTab === "logos" ? "Tech logos" : "Your layers"}</h2>
+              <button onClick={() => setDrawerOpen(false)} aria-label="Close library" className="rounded-md p-1 text-muted-foreground hover:bg-muted"><X size={14}/></button>
+            </div>
             {(leftTab === "elements" || leftTab === "logos") && (
               <div className="p-3 pb-2">
-                <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#080d12] px-2.5 py-1.5">
-                  <Search className="h-3.5 w-3.5 text-slate-500" />
+                <div className="flex items-center gap-2 rounded-xl border border-border bg-card px-2.5 py-1.5">
+                  <Search className="h-3.5 w-3.5 text-muted-foreground" />
                   <input
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder={leftTab === "logos" ? "Search 24 logos…" : "Search elements…"}
-                    className="w-full bg-transparent text-xs text-white outline-none placeholder:text-slate-500"
+                    className="w-full bg-transparent text-xs text-foreground outline-hidden placeholder:text-muted-foreground"
                   />
                 </div>
               </div>
@@ -982,7 +972,7 @@ export function ProEditor({
             <div className="flex-1 overflow-y-auto p-3 pt-1">
               {leftTab === "elements" && (
                 <div className="space-y-1.5">
-                  <p className="pb-1 text-[10px] text-slate-400">Click or drag onto canvas</p>
+                  <p className="pb-1 text-[10px] text-muted-foreground">Click or drag onto canvas</p>
                   <div className="grid grid-cols-2 gap-2">
                     {filteredElements.map((item) => {
                       const Ico = item.icon;
@@ -997,14 +987,14 @@ export function ProEditor({
                             )
                           }
                           onClick={() => placeNode(item.kind)}
-                          className="flex flex-col items-start rounded-xl border border-white/[0.08] bg-[#131a23] p-2.5 text-left transition hover:border-emerald-400/50 hover:bg-emerald-500/10 cursor-grab active:cursor-grabbing"
+                          className="flex flex-col items-start rounded-xl border border-border bg-card p-2.5 text-left transition hover:border-primary/50 hover:bg-primary/10 cursor-grab active:cursor-grabbing"
                         >
                           <div className="flex w-full items-center justify-between">
-                            <Ico className="h-4 w-4 text-emerald-400" />
-                            <Plus className="h-3 w-3 text-slate-500" />
+                            <Ico className="h-4 w-4 text-primary" />
+                            <Plus className="h-3 w-3 text-muted-foreground" />
                           </div>
-                          <span className="mt-2 text-xs font-semibold text-white">{item.title}</span>
-                          <span className="text-[10px] leading-tight text-slate-400">{item.sub}</span>
+                          <span className="mt-2 text-xs font-semibold text-foreground">{item.title}</span>
+                          <span className="text-[10px] leading-tight text-muted-foreground">{item.sub}</span>
                         </button>
                       );
                     })}
@@ -1025,7 +1015,7 @@ export function ProEditor({
                         )
                       }
                       onClick={() => placeNode("tech", lg.id)}
-                      className="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-[#131a23] px-2.5 py-2.5 text-left transition hover:border-cyan-400/50 cursor-grab active:cursor-grabbing"
+                      className="flex items-center gap-2 rounded-xl border border-border bg-card px-2.5 py-2.5 text-left transition hover:border-primary/50 cursor-grab active:cursor-grabbing"
                     >
                       <svg
                         width="17"
@@ -1034,7 +1024,7 @@ export function ProEditor({
                         className="shrink-0"
                         dangerouslySetInnerHTML={{ __html: lg.paths(lg.defaultColor) }}
                       />
-                      <span className="truncate text-[11px] font-medium text-white">{lg.label}</span>
+                      <span className="truncate text-[11px] font-medium text-foreground">{lg.label}</span>
                     </button>
                   ))}
                 </div>
@@ -1044,6 +1034,12 @@ export function ProEditor({
                 <div className="space-y-2.5 pt-2">
                   {(
                     [
+                      ["blank", "Blank Canvas", "Empty canvas · your ideas, no limits"],
+                      ["bauhaus-poster", "Bauhaus Poster", "Geometric poster · bold primary colors"],
+                      ["architect-blueprint", "Architect Blueprint", "Drafting grid · isometric city study"],
+                      ["botanical-journal", "Botanical Journal", "Sage leaves · serif field notes"],
+                      ["orbital-mission", "Orbital Mission", "Planetary orbits · mission telemetry"],
+                      ["swiss-portfolio", "Swiss Portfolio", "Asymmetric typography · selected work"],
                       ["polaroid-deck", "Polaroid Deck", "Tilted photo · tape · sticky notes"],
                       ["boarding-pass", "Boarding Pass", "DEV → PROD ticket · barcode"],
                       ["passport-visa", "Travel Passport", "Navy cover · visa ink stamps"],
@@ -1060,20 +1056,28 @@ export function ProEditor({
                       ["cyber-console", "Cyber Console", "Emerald terminal · City · Snake"],
                       ["aurora-studio", "Aurora Studio", "Indigo & cyan studio theme"],
                       ["pcb-hardware", "Solder Mask PCB", "Hardware & IoT gold accents"],
-                      ["blank", "Blank Canvas", "Start totally from scratch"],
+
                     ] as const
                   ).map(([key, title, sub]) => (
                     <button
                       key={key}
+                      aria-label={key === "blank" ? "Start a blank design" : undefined}
                       onClick={() => {
                         const preset = buildAtomicPreset(key);
                         commit(preset);
                         setSkinName(title);
                         setSelectedId(null);
                         setIsolatedNodeId(null);
-                        showToast(`Loaded "${title}"`, true);
+                        setEditingTextId(null);
+                        if (key === "blank") {
+                          setLeftTab("elements");
+                          setInspectorOpen(false);
+                          setSearchQuery("");
+                        }
+                        if (window.matchMedia("(max-width: 760px)").matches) setDrawerOpen(false);
+                        showToast(key === "blank" ? "Blank design ready. Add your first element; Undo restores the previous canvas." : `Loaded "${title}"`, true);
                       }}
-                      className="w-full overflow-hidden rounded-xl border border-white/10 bg-[#131a23] text-left transition hover:border-emerald-400/55 cursor-pointer group"
+                      className="ed-template w-full overflow-hidden rounded-xl border border-border bg-card text-left transition hover:border-primary/55 cursor-pointer group"
                     >
                       {key !== "blank" ? (
                         // eslint-disable-next-line @next/next/no-img-element
@@ -1081,16 +1085,16 @@ export function ProEditor({
                           src={`/api/render?slug=${encodeURIComponent(key)}&username=${encodeURIComponent(stats.username)}&block=scene`}
                           alt={title}
                           loading="lazy"
-                          className="aspect-[16/9] w-full border-b border-white/[0.06] bg-[#0d1117] object-cover object-top transition group-hover:scale-[1.02]"
+                          className="aspect-[16/9] w-full border-b border-border bg-card object-cover object-top transition group-hover:scale-[1.02]"
                         />
                       ) : (
-                        <div className="flex aspect-[16/9] w-full items-center justify-center border-b border-dashed border-white/15 bg-[#0a1016] text-xs font-mono text-slate-400">
+                        <div className="flex aspect-[16/9] w-full items-center justify-center border-b border-dashed border-border bg-card text-xs font-mono text-muted-foreground">
                           + Blank Canvas
                         </div>
                       )}
                       <div className="p-2">
-                        <div className="text-xs font-bold text-white">{title}</div>
-                        <div className="text-[10px] text-slate-400">{sub}</div>
+                        <div className="text-xs font-bold text-foreground">{title}</div>
+                        <div className="text-[10px] text-muted-foreground">{sub}</div>
                       </div>
                     </button>
                   ))}
@@ -1110,19 +1114,19 @@ export function ProEditor({
                         }}
                         className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-[11px] cursor-pointer transition ${
                           active
-                            ? "border-emerald-400/60 bg-emerald-500/15 text-white"
-                            : "border-transparent bg-white/[0.02] text-slate-300 hover:bg-white/[0.06]"
+                            ? "border-primary/60 bg-primary/15 text-foreground"
+                            : "border-transparent bg-muted text-foreground hover:bg-muted"
                         }`}
                       >
-                        <span className={`flex-1 truncate font-medium ${!n.visible ? "opacity-40 line-through" : ""}`}>
+                        <button aria-label={`Select ${n.name}`} onClick={() => { setSelectedId(n.id); setInspectorTab("design"); }} className={`flex-1 truncate text-left font-medium ${!n.visible ? "opacity-40 line-through" : ""}`}>
                           {n.name}
-                        </span>
-                        <button onClick={(e) => { e.stopPropagation(); moveLayer(n.id, "up"); }} className="text-slate-500 hover:text-white cursor-pointer"><ArrowUp className="h-3 w-3" /></button>
-                        <button onClick={(e) => { e.stopPropagation(); moveLayer(n.id, "down"); }} className="text-slate-500 hover:text-white cursor-pointer"><ArrowDown className="h-3 w-3" /></button>
-                        <button onClick={(e) => { e.stopPropagation(); setScene((p) => ({ ...p, nodes: p.nodes.map((x) => x.id === n.id ? { ...x, locked: !x.locked } as SceneNode : x) })); }} className="text-slate-500 hover:text-amber-300 cursor-pointer">
-                          {n.locked ? <Lock className="h-3 w-3 text-amber-400" /> : <Unlock className="h-3 w-3" />}
                         </button>
-                        <button onClick={(e) => { e.stopPropagation(); setScene((p) => ({ ...p, nodes: p.nodes.map((x) => x.id === n.id ? { ...x, visible: !x.visible } as SceneNode : x) })); }} className="text-slate-500 hover:text-emerald-300 cursor-pointer">
+                        <button onClick={(e) => { e.stopPropagation(); moveLayer(n.id, "up"); }} className="text-muted-foreground hover:text-foreground cursor-pointer"><ArrowUp className="h-3 w-3" /></button>
+                        <button onClick={(e) => { e.stopPropagation(); moveLayer(n.id, "down"); }} className="text-muted-foreground hover:text-foreground cursor-pointer"><ArrowDown className="h-3 w-3" /></button>
+                        <button onClick={(e) => { e.stopPropagation(); setScene((p) => ({ ...p, nodes: p.nodes.map((x) => x.id === n.id ? { ...x, locked: !x.locked } as SceneNode : x) })); }} className="text-muted-foreground hover:text-primary cursor-pointer">
+                          {n.locked ? <Lock className="h-3 w-3 text-primary" /> : <Unlock className="h-3 w-3" />}
+                        </button>
+                        <button onClick={(e) => { e.stopPropagation(); setScene((p) => ({ ...p, nodes: p.nodes.map((x) => x.id === n.id ? { ...x, visible: !x.visible } as SceneNode : x) })); }} className="text-muted-foreground hover:text-primary cursor-pointer">
                           {n.visible ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
                         </button>
                       </div>
@@ -1136,8 +1140,13 @@ export function ProEditor({
         </aside>
 
         {/* CENTER: CONTEXTUAL TOOLBAR + CANVAS + ZOOM BAR */}
-        <div className="flex flex-1 flex-col overflow-hidden">
-          <ContextualToolbar
+        <div className="ed-center">
+          {scene.nodes.length === 0 ? (
+            <div className="ed-empty-tools">
+              <div><strong>Your canvas. Your rules.</strong><span>Add text, shapes, photos, or logos to begin.</span></div>
+              <button className="ed-chip ed-chip-ink" onClick={() => { setLeftTab("elements"); setDrawerOpen(true); setInspectorOpen(false); }}>Add elements</button>
+            </div>
+          ) : <ContextualToolbar
             node={selectedNode}
             canvasWidth={scene.canvas.width}
             onUpdateNode={updateNode}
@@ -1151,11 +1160,11 @@ export function ProEditor({
               selectedNode &&
               updateNode({ x: Math.round((scene.canvas.width - selectedNode.width) / 2) })
             }
-          />
+          />}
 
           <main
             ref={mainRef}
-            className="studio-dots relative flex-1 overflow-auto p-10"
+            className="ed-stage"
             onClick={() => {
               setSelectedId(null);
               setEditingTextId(null);
@@ -1179,7 +1188,7 @@ export function ProEditor({
                     transform: `scale(${zoom})`,
                     transformOrigin: "top left",
                   }}
-                  className="relative shadow-2xl shadow-black/60"
+                  className="relative shadow-lift"
                 >
                   {/* Live Compiled SVG */}
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -1192,10 +1201,10 @@ export function ProEditor({
 
                   {/* Snap Guides */}
                   {guides.x !== null && (
-                    <div style={{ left: guides.x, top: 0, bottom: 0 }} className="pointer-events-none absolute z-40 w-[1.5px] bg-pink-500" />
+                    <div style={{ left: guides.x, top: 0, bottom: 0 }} className="pointer-events-none absolute z-40 w-[1.5px] bg-primary" />
                   )}
                   {guides.y !== null && (
-                    <div style={{ top: guides.y, left: 0, right: 0 }} className="pointer-events-none absolute z-40 h-[1.5px] bg-cyan-400" />
+                    <div style={{ top: guides.y, left: 0, right: 0 }} className="pointer-events-none absolute z-40 h-[1.5px] bg-primary" />
                   )}
 
                   {/* Interactive Element Hit-Boxes + Double-Click Inline Edit */}
@@ -1260,8 +1269,8 @@ export function ProEditor({
                           node.locked ? "cursor-not-allowed" : isInlineEditing ? "cursor-text" : "cursor-move"
                         } ${
                           active
-                            ? "ring-2 ring-emerald-400"
-                            : "hover:ring-1 hover:ring-cyan-400/55"
+                            ? "ring-2 ring-primary"
+                            : "hover:ring-1 hover:ring-primary/55"
                         }`}
                       >
                         {isInlineEditing && node.type === "text" ? (
@@ -1279,7 +1288,7 @@ export function ProEditor({
                               textAlign: node.align,
                               fontFamily: node.fontFamily,
                             }}
-                            className="h-full w-full resize-none rounded bg-[#071117]/90 px-1 text-white outline-none ring-2 ring-cyan-400"
+                            className="h-full w-full resize-none rounded bg-card/90 px-1 text-foreground outline-hidden ring-2 ring-primary"
                           />
                         ) : null}
 
@@ -1305,7 +1314,7 @@ export function ProEditor({
                                   snapshot: scene,
                                 };
                               }}
-                              className="absolute h-2.5 w-2.5 rounded-full border-2 border-[#041410] bg-emerald-400 shadow"
+                              className="absolute h-2.5 w-2.5 rounded-full border-2 border-card bg-primary shadow"
                             />
                           ))
                         )}
@@ -1317,34 +1326,45 @@ export function ProEditor({
             </div>
           </main>
 
-          {/* Bottom Canva-style Zoom & Status Bar */}
-          <div className="flex h-9 shrink-0 items-center justify-between border-t border-white/[0.08] bg-[#0d131a] px-4 text-[11px] text-slate-400">
-            <span className="font-mono">
-              {scene.nodes.length} layers · {scene.canvas.width}×{scene.canvas.height}px
-            </span>
-            <div className="flex items-center gap-2">
-              <button onClick={() => setZoom((z) => Math.max(0.4, Math.round((z - 0.1) * 100) / 100))} className="rounded p-1 hover:bg-white/10 hover:text-white cursor-pointer"><Minus className="h-3.5 w-3.5" /></button>
-              <span className="w-10 text-center font-mono text-white">{Math.round(zoom * 100)}%</span>
-              <button onClick={() => setZoom((z) => Math.min(1.4, Math.round((z + 0.1) * 100) / 100))} className="rounded p-1 hover:bg-white/10 hover:text-white cursor-pointer"><Plus className="h-3.5 w-3.5" /></button>
-              <button onClick={fitZoom} className="inline-flex items-center gap-1 rounded-md border border-white/10 px-2 py-0.5 text-[10px] font-semibold text-slate-200 hover:bg-white/10 cursor-pointer">
-                <Maximize2 className="h-3 w-3" /> Fit
-              </button>
+          <div className="ed-dock">
+            <div className="ed-dock-group">
+              <select aria-label="Select template element" value={selectedId ?? ""} onChange={(event) => { setSelectedId(event.target.value || null); setEditingTextId(null); }}>
+                <option value="">Select an element…</option>
+                {scene.nodes.map((node) => <option key={node.id} value={node.id}>{node.name}{!node.visible ? " (hidden)" : ""}{node.locked ? " (locked)" : ""}</option>)}
+              </select>
+              <button onClick={() => { setEditorMode("pro"); setInspectorTab(selectedId ? "position" : "design"); setInspectorOpen(true); }} className="ed-chip ed-chip-ink">Customize</button>
             </div>
+            <span className="ed-sep" />
+            <div className="ed-dock-group">
+              <button aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(0.1, Math.round((z - 0.1) * 100) / 100))} className="ed-icon"><Minus className="h-3.5 w-3.5" /></button>
+              <span className="w-10 text-center font-mono text-foreground">{Math.round(zoom * 100)}%</span>
+              <button aria-label="Zoom in" onClick={() => setZoom((z) => Math.min(1.4, Math.round((z + 0.1) * 100) / 100))} className="ed-icon"><Plus className="h-3.5 w-3.5" /></button>
+              <button onClick={fitZoom} className="ed-chip"><Maximize2 className="h-3 w-3" /> Fit</button>
+            </div>
+            <span className="hidden whitespace-nowrap pr-2 font-mono text-[11px] min-[1400px]:inline">{scene.nodes.length} layers · {scene.canvas.width}×{scene.canvas.height}</span>
           </div>
         </div>
 
         {/* RIGHT: SIMPLE OR PRO INSPECTOR */}
+        <div className={`ed-right ed-panel ${inspectorOpen ? "is-open" : ""}`}>
+          <div className="ed-settings-heading"><span>Design settings</span><button className="ed-icon" aria-label="Close design settings" onClick={() => setInspectorOpen(false)}><X size={16} /></button></div>
+          {selectedNode && <LayerOrderControls
+            index={scene.nodes.findIndex(node => node.id === selectedNode.id)}
+            count={scene.nodes.length}
+            onMove={dir => moveLayer(selectedNode.id, dir)}
+          />}
         {editorMode === "simple" ? (
           <SimpleStudioPanel
             scene={scene}
             selectedNode={selectedNode}
+            onUpdateCanvas={updateCanvas}
             onApplyTheme={applySimpleTheme}
             onApplyFont={applySimpleFont}
             onAutoTidy={autoTidy}
             onToggleTypeVisible={toggleTypeVisible}
             onUpdateNode={updateNode}
             onDeleteNode={() => selectedId && deleteNode(selectedId)}
-            onSwitchToPro={() => setEditorMode("pro")}
+            onSwitchToPro={() => { setEditorMode("pro"); setInspectorOpen(true); }}
           />
         ) : (
           <ProInspector
@@ -1355,20 +1375,20 @@ export function ProEditor({
             onUpdateNode={updateNode}
             onUpdateCanvas={updateCanvas}
             onDeleteNode={() => selectedId && deleteNode(selectedId)}
-            onLayerMove={(dir) => selectedId && moveLayer(selectedId, dir)}
           />
         )}
+        </div>
       </div>
 
       {/* Live GitHub Profile Mockup Preview Modal */}
       {ghPreviewOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-          <div className="max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded-2xl border border-[#30363d] bg-[#0d1117] shadow-2xl">
-            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[#30363d] bg-[#161b22] px-5 py-3">
-              <div className="font-mono text-xs text-[#e6edf3]">
+        <div className="overlay">
+          <div className="sheet max-h-[92vh] w-full max-w-5xl overflow-y-auto">
+            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-card px-5 py-3">
+              <div className="font-mono text-xs text-foreground">
                 github.com / <b>{stats.username}</b> — Live Profile Preview
               </div>
-              <button onClick={() => setGhPreviewOpen(false)} aria-label="Close preview" className="rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer">
+              <button onClick={() => setGhPreviewOpen(false)} aria-label="Close preview" className="rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer">
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -1376,23 +1396,23 @@ export function ProEditor({
               <div className="space-y-3">
                 {stats.avatarDataUri ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={stats.avatarDataUri} alt={stats.displayName} className="h-52 w-52 rounded-full border border-[#30363d] object-cover" />
+                  <img src={stats.avatarDataUri} alt={stats.displayName} className="h-52 w-52 rounded-full border border-border object-cover" />
                 ) : (
-                  <div className="flex h-52 w-52 items-center justify-center rounded-full border border-[#30363d] bg-[#161b22] text-4xl font-bold text-slate-400">
+                  <div className="flex h-52 w-52 items-center justify-center rounded-full border border-border bg-card text-4xl font-bold text-muted-foreground">
                     {stats.displayName.slice(0, 2).toUpperCase()}
                   </div>
                 )}
                 <div>
-                  <div className="text-xl font-bold text-[#e6edf3]">{stats.displayName}</div>
-                  <div className="text-sm text-[#8b949e]">{stats.username}</div>
+                  <div className="text-xl font-bold text-foreground">{stats.displayName}</div>
+                  <div className="text-sm text-muted-foreground">{stats.username}</div>
                 </div>
-                <p className="text-xs text-[#c9d1d9]">{stats.bio}</p>
-                <div className="text-xs text-[#8b949e]">
-                  <b className="text-white">{stats.followers}</b> followers · <b className="text-white">{stats.following}</b> following
+                <p className="text-xs text-foreground">{stats.bio}</p>
+                <div className="text-xs text-muted-foreground">
+                  <b className="text-foreground">{stats.followers}</b> followers · <b className="text-foreground">{stats.following}</b> following
                 </div>
               </div>
-              <div className="rounded-xl border border-[#30363d] bg-[#0d1117] p-4">
-                <div className="mb-3 font-mono text-[11px] text-[#8b949e]">
+              <div className="rounded-xl border border-border bg-card p-4">
+                <div className="mb-3 font-mono text-[11px] text-muted-foreground">
                   {stats.username} / README.md
                 </div>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -1405,10 +1425,10 @@ export function ProEditor({
 
       {/* Toast Notification with 1-Click Undo */}
       {toast && (
-        <div className="fixed bottom-12 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-xl border border-emerald-400/40 bg-[#0d151b]/95 px-4 py-2 text-xs font-medium text-white shadow-2xl backdrop-blur">
+        <div className="fixed bottom-20 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full bg-ink px-4 py-2 text-xs font-medium text-ink-foreground shadow-lift">
           <span>{toast.msg}</span>
           {toast.canUndo && (
-            <button onClick={undo} className="font-bold text-emerald-300 underline cursor-pointer">
+            <button onClick={undo} className="font-bold text-primary underline cursor-pointer">
               Undo
             </button>
           )}
@@ -1427,44 +1447,44 @@ export function ProEditor({
 
       {/* Publish Modal */}
       {publishOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-2xl border border-white/15 bg-[#0d131a] p-6 shadow-2xl">
+        <div className="overlay">
+          <div className="sheet w-full max-w-lg p-6">
             <div className="flex items-start justify-between">
               <div>
-                <h3 className="text-lg font-bold text-white">Publish Skin to Marketplace</h3>
-                <p className="text-xs text-slate-400">List this design for developers to preview, export, or buy.</p>
+                <h3 className="display text-3xl text-foreground">Publish to the marketplace</h3>
+                <p className="text-xs text-muted-foreground">List this design for developers to preview, export, or buy.</p>
               </div>
-              <button onClick={() => setPublishOpen(false)} aria-label="Close" className="text-slate-400 hover:text-white cursor-pointer">
+              <button onClick={() => setPublishOpen(false)} aria-label="Close" className="text-muted-foreground hover:text-foreground cursor-pointer">
                 <X className="h-5 w-5" />
               </button>
             </div>
             {publishedSlug ? (
-              <div className="mt-5 rounded-xl border border-emerald-400/35 bg-emerald-500/10 p-5 text-center">
-                <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-400" />
-                <h4 className="mt-2 font-bold text-white">Published Live!</h4>
-                <p className="mt-1 text-xs text-slate-300">Live at <code>/skins/{publishedSlug}</code></p>
+              <div className="mt-5 rounded-xl border border-primary/35 bg-primary/10 p-5 text-center">
+                <CheckCircle2 className="mx-auto h-10 w-10 text-primary" />
+                <h4 className="mt-2 font-bold text-foreground">Published Live!</h4>
+                <p className="mt-1 text-xs text-foreground">Live at <code>/skins/{publishedSlug}</code></p>
                 <div className="mt-4 flex justify-center gap-2">
-                  <Link href={`/skins/${encodeURIComponent(publishedSlug)}`} className="rounded-xl bg-emerald-400 px-4 py-2 text-xs font-bold text-[#031510]">View Listing</Link>
-                  <Link href="/" className="rounded-xl border border-white/15 px-4 py-2 text-xs font-semibold text-white">Marketplace</Link>
+                  <Link href={`/skins/${encodeURIComponent(publishedSlug)}`} className="rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground">View Listing</Link>
+                  <Link href="/" className="rounded-xl border border-border px-4 py-2 text-xs font-semibold text-foreground">Marketplace</Link>
                 </div>
               </div>
             ) : (
               <div className="mt-4 space-y-3">
-                <input value={skinName} onChange={(e) => setSkinName(e.target.value)} placeholder="Skin name" className="w-full rounded-xl border border-white/10 bg-[#080d12] px-3 py-2 text-sm text-white" />
-                <textarea rows={2} value={tagline} onChange={(e) => setTagline(e.target.value)} placeholder="Short tagline" className="w-full rounded-xl border border-white/10 bg-[#080d12] px-3 py-2 text-xs text-white" />
+                <input value={skinName} onChange={(e) => setSkinName(e.target.value)} placeholder="Skin name" className="w-full rounded-xl border border-border bg-card px-3 py-2 text-sm text-foreground" />
+                <textarea rows={2} value={tagline} onChange={(e) => setTagline(e.target.value)} placeholder="Short tagline" className="w-full rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground" />
                 <div className="grid grid-cols-2 gap-3">
-                  <select value={category} onChange={(e) => setCategory(e.target.value as SkinRecord["category"])} className="rounded-xl border border-white/10 bg-[#080d12] px-3 py-2 text-xs text-white">
+                  <select value={category} onChange={(e) => setCategory(e.target.value as SkinRecord["category"])} className="rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground">
                     <option value="Terminal">Terminal</option><option value="Studio">Studio</option><option value="Hardware">Hardware</option><option value="Minimal">Minimal</option><option value="Custom">Custom</option>
                   </select>
-                  <input type="number" min="0" step="0.50" value={priceDollars} onChange={(e) => setPriceDollars(e.target.value)} className="rounded-xl border border-white/10 bg-[#080d12] px-3 py-2 font-mono text-xs text-white" placeholder="Price USD" />
+                  <input type="number" min="0" step="0.50" value={priceDollars} onChange={(e) => setPriceDollars(e.target.value)} className="rounded-xl border border-border bg-card px-3 py-2 font-mono text-xs text-foreground" placeholder="Price USD" />
                 </div>
-                <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-                  <input type="checkbox" checked={featured} onChange={(e) => setFeatured(e.target.checked)} className="accent-emerald-400" /> Feature on Marketplace
+                <label className="flex items-center gap-2 text-xs text-foreground cursor-pointer">
+                  <input type="checkbox" checked={featured} onChange={(e) => setFeatured(e.target.checked)} className="accent-primary" /> Feature on Marketplace
                 </label>
-                {publishError && <p className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">{publishError}</p>}
+                {publishError && <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">{publishError}</p>}
                 <div className="flex gap-2 pt-2">
-                  <button disabled={publishing} onClick={() => publish("draft")} className="flex-1 rounded-xl border border-white/15 bg-white/5 py-2.5 text-xs font-semibold text-white cursor-pointer">Save Draft</button>
-                  <button disabled={publishing} onClick={() => publish("published")} className="flex-1 rounded-xl bg-emerald-400 py-2.5 text-xs font-bold text-[#031510] cursor-pointer">{publishing ? "Publishing…" : "Publish Live"}</button>
+                  <button disabled={publishing} onClick={() => publish("draft")} className="flex-1 rounded-xl border border-border bg-muted py-2.5 text-xs font-semibold text-foreground cursor-pointer">Save Draft</button>
+                  <button disabled={publishing} onClick={() => publish("published")} className="flex-1 rounded-xl bg-primary py-2.5 text-xs font-bold text-primary-foreground cursor-pointer">{publishing ? "Publishing…" : "Publish Live"}</button>
                 </div>
               </div>
             )}

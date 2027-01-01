@@ -1,7 +1,6 @@
-"use client";
-
-import { useMemo, useState } from "react";
-import Link from "next/link";
+import { studioFetch } from "@/lib/api-fetch";
+import { useEffect, useMemo, useState } from "react";
+import Link from "@/components/StudioLink";
 import { ArrowLeft, CheckCircle2, Code2, Moon, Search, ShoppingBag, Sun, Wand2 } from "lucide-react";
 import type { GitHubProfileData, SkinRecord } from "@/types/skin";
 import { compileSceneSvg } from "@/lib/scene-compiler";
@@ -25,7 +24,8 @@ export function SkinDetailClient({
 
   const isFree = skin.priceCents === 0;
   const priceLabel = isFree ? "FREE" : `$${(skin.priceCents / 100).toFixed(2)}`;
-  const origin = typeof window !== "undefined" ? window.location.origin : "http://127.0.0.1:3000";
+  const [origin,setOrigin]=useState("");
+  useEffect(()=>setOrigin(window.location.origin),[]);
 
   const fullSvg = useMemo(
     () =>
@@ -48,7 +48,7 @@ export function SkinDetailClient({
     if (!u) return;
     setLoading(true);
     try {
-      const res = await fetch(`/api/github/${encodeURIComponent(u)}`);
+      const res = await studioFetch(`/api/github/${encodeURIComponent(u)}`);
       if (res.ok) setStats((await res.json()) as GitHubProfileData);
     } finally {
       setLoading(false);
@@ -58,11 +58,12 @@ export function SkinDetailClient({
   async function handleUnlockOrBuy() {
     setCheckingOut(true);
     try {
-      const res = await fetch("/api/orders", {
+      const res = await studioFetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ skinId: skin.id }),
       });
+      if (!res.ok) { const data=await res.json(); window.alert(data.error || "Could not unlock this skin."); return; }
       if (res.ok) {
         setUnlocked(true);
         setExportOpen(true);
@@ -72,152 +73,109 @@ export function SkinDetailClient({
     }
   }
 
+  const skinUrl = (block: string) =>
+    `/api/render?slug=${encodeURIComponent(skin.slug)}&username=${encodeURIComponent(stats.username)}&block=${encodeURIComponent(block)}&mode=${mode}`;
+
   return (
-    <div className="mx-auto max-w-6xl px-5 py-8">
-      <Link
-        href="/"
-        className="inline-flex items-center gap-1.5 text-xs font-mono text-slate-400 hover:text-emerald-300"
-      >
-        <ArrowLeft className="h-3.5 w-3.5" /> Back to Marketplace
+    <div className="mx-auto max-w-7xl px-5 py-8">
+      <Link href="/" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="h-4 w-4" /> Marketplace
       </Link>
 
-      <div className="mt-5 grid gap-6 lg:grid-cols-[1fr_320px]">
-        {/* Full Live Preview */}
-        <div
-          className={`overflow-hidden rounded-2xl border border-white/10 p-5 shadow-2xl ${
-            mode === "dark" ? "bg-[#0d1117]" : "bg-white"
-          }`}
-        >
+      <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
+        <aside className="h-fit space-y-6 lg:sticky lg:top-[calc(var(--nav-h)+24px)]">
+          <div>
+            <span className="tag">{skin.category}</span>
+            <h1 className="display mt-3 text-5xl">{skin.name}</h1>
+            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{skin.tagline}</p>
+            <p className="mt-4 font-display text-3xl text-primary">{priceLabel}</p>
+          </div>
+
+          <div className="space-y-2">
+            {unlocked ? (
+              <button onClick={() => setExportOpen(true)} className="btn btn-ink w-full">
+                <Code2 className="h-4 w-4" />
+                Copy README &amp; SVG
+              </button>
+            ) : (
+              <button disabled={checkingOut} onClick={handleUnlockOrBuy} className="btn btn-accent w-full">
+                <ShoppingBag className="h-4 w-4" />
+                {checkingOut ? "Unlocking…" : `Demo Buy · ${priceLabel}`}
+              </button>
+            )}
+            <Link
+              href={`/builder?skin=${encodeURIComponent(skin.slug)}&username=${encodeURIComponent(stats.username)}`}
+              className="btn btn-line w-full"
+            >
+              <Wand2 className="h-4 w-4" />
+              Remix in the studio
+            </Link>
+          </div>
+
+          <div className="space-y-4 border-t border-border pt-5">
+            <form onSubmit={switchUser}>
+              <label htmlFor="detail-user" className="eyebrow">Preview with GitHub user</label>
+              <div className="mt-2 flex items-center gap-2 rounded-full border border-input bg-card py-1 pl-4 pr-1 focus-within:border-foreground">
+                <span className="font-mono text-sm text-muted-foreground">@</span>
+                <input
+                  id="detail-user"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  className="min-w-0 flex-1 bg-transparent font-mono text-sm outline-hidden"
+                />
+                <button type="submit" disabled={loading} aria-label="Load GitHub profile" className="btn btn-ink btn-sm px-2.5">
+                  <Search className="h-4 w-4" />
+                </button>
+              </div>
+            </form>
+
+            <div className="ed-seg w-full" role="group" aria-label="Preview mode">
+              {(["dark", "light"] as const).map((m) => (
+                <button key={m} onClick={() => setMode(m)} aria-pressed={mode === m} className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 capitalize">
+                  {m === "dark" ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
+                  {m}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <ul className="space-y-2 border-t border-border pt-5 text-sm text-muted-foreground">
+            <li className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" />
+              {skin.blocks.filter((b) => b.visible).length} animated SVG blocks
+            </li>
+            <li className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" />
+              Works in dark and light GitHub themes
+            </li>
+            <li className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" />
+              By {skin.authorName} · {skin.salesCount} uses
+            </li>
+            {!isFree && !unlocked && (
+              <li className="pt-1 text-xs">This is a demo checkout: no payment is taken.</li>
+            )}
+          </ul>
+        </aside>
+
+        <div className={`overflow-hidden rounded-2xl border border-border p-4 sm:p-8 ${mode === "dark" ? "skin-stage-dark" : "skin-stage"}`}>
           {skin.scene ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={`/api/render?slug=${encodeURIComponent(skin.slug)}&username=${encodeURIComponent(
-                stats.username
-              )}&block=scene&mode=${mode}`}
-              alt={skin.name}
-              className="mx-auto block h-auto w-full max-w-[860px]"
-            />
+            <img src={skinUrl("scene")} alt={skin.name} fetchPriority="high" className="mx-auto block h-auto w-full max-w-[860px] rounded-lg" />
           ) : (
             <div className="space-y-3">
               {skin.blocks
                 .filter((b) => b.visible)
                 .map((blk) => (
-                  // eslint-disable-next-line @next/next/no-img-element
                   <img
                     key={`${blk.id}-${mode}-${stats.username}`}
-                    src={`/api/render?slug=${encodeURIComponent(skin.slug)}&username=${encodeURIComponent(
-                      stats.username
-                    )}&block=${encodeURIComponent(blk.id)}&mode=${mode}`}
+                    src={skinUrl(blk.id)}
                     alt={blk.label}
-                    className="mx-auto block h-auto w-full max-w-[860px]"
+                    className="mx-auto block h-auto w-full max-w-[860px] rounded-lg"
                   />
                 ))}
             </div>
           )}
         </div>
-
-        {/* Sticky Sidebar Controls */}
-        <aside className="h-fit space-y-4 rounded-2xl border border-white/10 bg-[#0c1218] p-5 lg:sticky lg:top-20">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-0.5 font-mono text-[10px] uppercase text-cyan-300">
-                {skin.category}
-              </span>
-              <h1 className="mt-2 text-2xl font-bold text-white">{skin.name}</h1>
-            </div>
-            <span className="rounded-lg border border-emerald-400/35 bg-emerald-500/15 px-2.5 py-1 font-mono text-sm font-bold text-emerald-300">
-              {priceLabel}
-            </span>
-          </div>
-          <p className="text-xs leading-relaxed text-slate-400">{skin.tagline}</p>
-
-          <form onSubmit={switchUser} className="space-y-1.5 pt-2 border-t border-white/10">
-            <span className="text-[11px] font-mono text-slate-400">Preview with GitHub user</span>
-            <div className="flex gap-1.5">
-              <div className="flex flex-1 items-center gap-1 rounded-xl border border-white/15 bg-[#060a0e] px-2.5 py-1.5">
-                <span className="font-mono text-xs text-emerald-400">@</span>
-                <input
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  className="w-full bg-transparent font-mono text-xs text-white outline-none"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={loading}
-                className="rounded-xl border border-white/15 bg-white/5 px-3 text-slate-200 hover:bg-white/10 cursor-pointer"
-              >
-                <Search className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </form>
-
-          <div className="flex gap-1.5">
-            {(["dark", "light"] as const).map((m) => (
-              <button
-                key={m}
-                onClick={() => setMode(m)}
-                className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-semibold capitalize cursor-pointer ${
-                  mode === m
-                    ? "border-emerald-400/50 bg-emerald-500/15 text-emerald-300"
-                    : "border-white/10 bg-white/5 text-slate-400"
-                }`}
-              >
-                {m === "dark" ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
-                {m}
-              </button>
-            ))}
-          </div>
-
-          <div className="space-y-2 pt-2">
-            {unlocked ? (
-              <button
-                onClick={() => setExportOpen(true)}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-400 py-2.5 text-sm font-bold text-[#031510] hover:bg-emerald-300 cursor-pointer"
-              >
-                <Code2 className="h-4 w-4" />
-                Copy README &amp; SVG
-              </button>
-            ) : (
-              <button
-                disabled={checkingOut}
-                onClick={handleUnlockOrBuy}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-400 py-2.5 text-sm font-bold text-[#031510] hover:bg-emerald-300 cursor-pointer"
-              >
-                <ShoppingBag className="h-4 w-4" />
-                {checkingOut ? "Unlocking…" : `Demo Buy · ${priceLabel}`}
-              </button>
-            )}
-
-            <Link
-              href={`/builder?skin=${encodeURIComponent(skin.slug)}&username=${encodeURIComponent(stats.username)}`}
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-cyan-400/35 bg-cyan-500/10 py-2.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20"
-            >
-              <Wand2 className="h-3.5 w-3.5" />
-              Remix in Drag-and-Drop Builder
-            </Link>
-          </div>
-
-          <div className="space-y-1.5 border-t border-white/10 pt-3 text-[11px] font-mono text-slate-400">
-            <div className="flex items-center gap-1.5">
-              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-              {skin.blocks.filter((b) => b.visible).length} animated SVG blocks
-            </div>
-            <div className="flex items-center gap-1.5">
-              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-              Auto dark &amp; light &lt;picture&gt; export
-            </div>
-            <div className="flex items-center gap-1.5">
-              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-              Author: {skin.authorName} · {skin.salesCount} uses
-            </div>
-            {!isFree && !unlocked && (
-              <p className="pt-1 text-[10px] text-amber-300/90">
-                Demo checkout logs to orders.json; connect Stripe/Razorpay for real payouts.
-              </p>
-            )}
-          </div>
-        </aside>
       </div>
 
       <ReadmeExportModal

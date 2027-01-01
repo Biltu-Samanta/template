@@ -7,10 +7,10 @@ import {
   type SceneNode,
 } from "@/types/scene";
 
-const MONO = FONT_OPTIONS[0].value;
-const SANS = FONT_OPTIONS[1].value;
-const SERIF = FONT_OPTIONS[5].value;
-const IMPACT = FONT_OPTIONS[6].value;
+const MONO = (FONT_OPTIONS[0]?.value ?? "monospace");
+const SANS = (FONT_OPTIONS[1]?.value ?? "monospace");
+const SERIF = (FONT_OPTIONS[5]?.value ?? "monospace");
+const IMPACT = (FONT_OPTIONS[6]?.value ?? "monospace");
 
 function b(
   id: string,
@@ -36,7 +36,7 @@ function b(
   return {
     id,
     name,
-    groupId: o.groupId,
+    ...(o.groupId ? {groupId:o.groupId} : {}),
     x,
     y,
     width,
@@ -84,13 +84,13 @@ function t(
 ): SceneNode {
   return {
     ...b(id, name, x, y, w, h, {
-      groupId: o.groupId,
-      fill: o.fill,
+      ...(o.groupId ? {groupId:o.groupId} : {}),
+      ...(o.fill ? {fill:o.fill} : {}),
       borderColor: o.border ?? "#1e293b",
       borderWidth: o.bw ?? 0,
       borderRadius: o.radius ?? 6,
       rotation: o.rotation ?? 0,
-      animation: o.anim,
+      ...(o.anim ? {animation:o.anim} : {}),
     }),
     type: "text",
     text,
@@ -269,7 +269,7 @@ export function buildDevReceipt(): SceneDocument {
         ...b(`rc-repo-${idx}`, `Order Item #${idx + 1}`, 484, 70 + idx * 144, 336, 128, { borderRadius: 12, fill: solidFill("#161c24"), borderColor: "#2c3644", borderWidth: 1.2 }),
         type: "repo_card" as const,
         repoIndex: idx,
-        accentColor: ["#34d399", "#fbbf24", "#38bdf8"][idx],
+        accentColor: (["#34d399", "#fbbf24", "#38bdf8"][idx] ?? "#34d399"),
         titleColor: "#f8fafc",
         descColor: "#cbd5e1",
         metaColor: "#94a3b8",
@@ -395,7 +395,7 @@ export function buildComicCover(): SceneDocument {
         ["best_streak", "STREAK", "cur {{currentStreak}}"],
         ["stars", "STARS", "{{forks}} forks"],
       ] as const).map(([metric, label, sublabel], i) => ({
-        ...b(`cm-s-${i}`, `Comic Stat ${label}`, 366 + (i % 2) * 228, 224 + Math.floor(i / 2) * 102, 214, 90, { borderRadius: 6, fill: solidFill([yellow, "#a7f3d0", "#bae6fd", "#fbcfe8"][i]), borderColor: ink, borderWidth: 3 }),
+        ...b(`cm-s-${i}`, `Comic Stat ${label}`, 366 + (i % 2) * 228, 224 + Math.floor(i / 2) * 102, 214, 90, { borderRadius: 6, fill: solidFill(([yellow, "#a7f3d0", "#bae6fd", "#fbcfe8"][i] ?? "#34d399")), borderColor: ink, borderWidth: 3 }),
         type: "stat_card" as const,
         metric,
         label,
@@ -412,7 +412,7 @@ export function buildComicCover(): SceneDocument {
         ...b(`cm-r-${idx}`, `Chapter #${idx + 1}`, 28 + (idx % 2) * 410, 488 + Math.floor(idx / 2) * 124, 394, 112, { borderRadius: 6, fill: solidFill(paper), borderColor: ink, borderWidth: 3 }),
         type: "repo_card" as const,
         repoIndex: idx,
-        accentColor: [red, blue, "#059669", "#9333ea"][idx],
+        accentColor: ([red, blue, "#059669", "#9333ea"][idx] ?? "#34d399"),
         titleColor: ink,
         descColor: "#334155",
         metaColor: "#475569",

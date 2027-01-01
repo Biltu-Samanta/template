@@ -1,87 +1,31 @@
-import Link from "next/link";
-import { Suspense } from "react";
-import { Layers, LayoutDashboard, Sparkles, Store, Wand2, ShieldCheck } from "lucide-react";
-import { Show, SignInButton, SignUpButton, UserButton } from "@clerk/nextjs";
+import StudioLink from './StudioLink';
+import {BrandMark} from './BrandMark';
+import {supabase} from '@/integrations/supabase/client';
+import {useEffect,useState} from 'react';
 
-export function Navbar({ clerkReady }: { clerkReady: boolean }) {
+export function Navbar(){
+  const [signedIn,setSignedIn]=useState(false);
+  useEffect(()=>{
+    supabase.auth.getSession().then(({data})=>setSignedIn(!!data.session));
+    const {data}=supabase.auth.onAuthStateChange((_event,session)=>setSignedIn(!!session));
+    return ()=>data.subscription.unsubscribe();
+  },[]);
   return (
-    <header className="sticky top-0 z-40 border-b border-white/[0.08] bg-[#070b0f]/85 backdrop-blur-xl">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-5">
-        <Link href="/" className="flex items-center gap-2.5 group">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-400 to-cyan-400 text-[#041410] shadow-lg shadow-emerald-500/20">
-            <Layers className="h-5 w-5" strokeWidth={2.5} />
-          </div>
-          <div className="leading-tight">
-            <div className="flex items-center gap-1.5 font-bold tracking-tight text-white">
-              GitSkin <span className="text-emerald-400">Studio</span>
-            </div>
-            <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
-              Builder · Marketplace
-            </div>
-          </div>
-        </Link>
-
-        <nav className="hidden md:flex items-center gap-1 rounded-xl border border-white/[0.08] bg-white/[0.03] p-1">
-          <Link
-            href="/"
-            className="flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium text-slate-200 hover:bg-white/[0.07] hover:text-white transition"
-          >
-            <Store className="h-3.5 w-3.5 text-emerald-400" />
-            Marketplace
-          </Link>
-          <Link
-            href="/builder"
-            className="flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium text-slate-200 hover:bg-white/[0.07] hover:text-white transition"
-          >
-            <Wand2 className="h-3.5 w-3.5 text-cyan-400" />
-            Drag Builder
-          </Link>
-          <Link
-            href="/admin"
-            className="flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium text-slate-200 hover:bg-white/[0.07] hover:text-white transition"
-          >
-            <LayoutDashboard className="h-3.5 w-3.5 text-indigo-400" />
-            Admin Panel
-          </Link>
+    <header className="site-nav">
+      <div className="site-nav-inner">
+        <StudioLink href="/" className="flex shrink-0 items-center gap-2.5" title="GitSkin Studio home">
+          <BrandMark className="h-7 w-7"/>
+          <span className="hidden font-display text-[22px] leading-none sm:inline">GitSkin</span>
+        </StudioLink>
+        <nav aria-label="Main" className="flex min-w-0 items-center sm:ml-4">
+          <StudioLink href="/" className="nav-link">Marketplace</StudioLink>
+          <StudioLink href="/builder" className="nav-link">Studio</StudioLink>
+          <StudioLink href="/admin" className="nav-link">Dashboard</StudioLink>
         </nav>
-
-        <div className="flex items-center gap-2.5">
-          <Link
-            href="/builder"
-            className="hidden sm:inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/10 border border-emerald-400/30 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20 transition"
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            New Skin
-          </Link>
-
-          {clerkReady ? (
-            <Suspense fallback={<div className="h-8 w-20 animate-pulse rounded-lg bg-white/10" />}>
-              <Show when="signed-out">
-                <SignInButton mode="modal">
-                  <button className="rounded-lg border border-white/15 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-white/30 hover:text-white transition cursor-pointer">
-                    Sign in
-                  </button>
-                </SignInButton>
-                <SignUpButton mode="modal">
-                  <button className="rounded-lg bg-emerald-400 px-3.5 py-1.5 text-xs font-bold text-[#031510] hover:bg-emerald-300 transition cursor-pointer">
-                    Get started
-                  </button>
-                </SignUpButton>
-              </Show>
-              <Show when="signed-in">
-                <UserButton />
-              </Show>
-            </Suspense>
-          ) : (
-            <Link
-              href="/sign-in"
-              title="Clerk keys ready to link via .env.local or clerk init"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/30 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-500/20 transition"
-            >
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Clerk Setup
-            </Link>
-          )}
+        <div className="ml-auto shrink-0">
+          {signedIn
+            ? <button className="btn btn-line btn-sm" onClick={()=>supabase.auth.signOut().then(()=>window.location.assign('/'))}>Sign out</button>
+            : <StudioLink href="/sign-in" className="btn btn-ink btn-sm">Sign in</StudioLink>}
         </div>
       </div>
     </header>

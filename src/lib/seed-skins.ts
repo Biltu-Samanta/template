@@ -290,9 +290,9 @@ function cloneBlocks(overrides?: Partial<Record<string, boolean>>): CanvasBlock[
     visible: overrides && b.type in overrides ? Boolean(overrides[b.type]) : b.visible,
     props: {
       ...b.props,
-      typingRoles: b.props.typingRoles ? [...b.props.typingRoles] : undefined,
-      links: b.props.links ? b.props.links.map((l) => ({ ...l })) : undefined,
-      stackTags: b.props.stackTags ? [...b.props.stackTags] : undefined,
+      ...(b.props.typingRoles ? {typingRoles:[...b.props.typingRoles]} : {}),
+      ...(b.props.links ? {links:b.props.links.map(l=>({...l}))} : {}),
+      ...(b.props.stackTags ? {stackTags:[...b.props.stackTags]} : {}),
     },
   }));
 }
@@ -300,6 +300,28 @@ function cloneBlocks(overrides?: Partial<Record<string, boolean>>): CanvasBlock[
 export function getSeedSkins(): SkinRecord[] {
   const now = "2027-01-01T00:00:00.000Z";
   return [
+    ...([
+      ["bauhaus-poster", "Bauhaus Poster", "Geometric primary-color poster with bold typography and a sculptural contribution skyline.", "Minimal"],
+      ["architect-blueprint", "Architect Blueprint", "A technical drawing sheet with drafting grid, live project plans and an isometric contribution study.", "Hardware"],
+      ["botanical-journal", "Botanical Journal", "A calm field journal with botanical leaves, sage paper, serif notes and a growing contribution garden.", "Minimal"],
+      ["orbital-mission", "Orbital Mission", "Deep-space mission graphics with planetary orbits, live telemetry and a contribution colony.", "Studio"],
+      ["swiss-portfolio", "Swiss Portfolio", "An asymmetric typographic portfolio with numbered sections, selected repositories and a blue skyline.", "Minimal"],
+    ] as const).map(([slug, name, tagline, category]): SkinRecord => {
+      const scene = buildAtomicPreset(slug);
+      const city = scene.nodes.find(node => node.type === "city");
+      const source = category === "Studio" ? AURORA_THEME : MINIMAL_THEME;
+      const palette = city?.type === "city" ? {
+        accentPrimary: city.accentPrimary, accentSecondary: city.accentSecondary,
+        accentTertiary: city.accentTertiary,
+      } : {};
+      return {
+        id: `skin-${slug}`, slug, name, tagline, category, priceCents: 0,
+        status: "published", featured: false, authorName: "GitSkin Studio",
+        authorId: "seed-admin", salesCount: 0, layoutMode: "free",
+        theme: { ...source, dark: { ...source.dark, ...palette }, light: { ...source.light, ...palette } },
+        blocks: cloneBlocks(), scene, createdAt: now, updatedAt: now,
+      };
+    }),
     {
       id: "skin-cyber-console",
       slug: "cyber-console",

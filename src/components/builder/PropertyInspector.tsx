@@ -301,7 +301,7 @@ export function PropertyInspector({
                           value={lnk.label}
                           onChange={(e) => {
                             const next = [...(selectedBlock.props.links || [])];
-                            next[idx] = { ...next[idx], label: e.target.value };
+                            next[idx] = { ...lnk, label: e.target.value };
                             onUpdateBlock({ props: { links: next } });
                           }}
                           className="flex-1 rounded bg-[#060a0e] px-2 py-1 text-xs text-white border border-white/10"
@@ -320,7 +320,7 @@ export function PropertyInspector({
                         value={lnk.url}
                         onChange={(e) => {
                           const next = [...(selectedBlock.props.links || [])];
-                          next[idx] = { ...next[idx], url: e.target.value };
+                          next[idx] = { ...lnk, url: e.target.value };
                           onUpdateBlock({ props: { links: next } });
                         }}
                         className="w-full rounded bg-[#060a0e] px-2 py-1 text-[10px] font-mono text-slate-300 border border-white/10"

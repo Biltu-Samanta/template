@@ -1,12 +1,16 @@
-"use client";
-
 import { useMemo, useState } from "react";
-import Link from "next/link";
-import { ArrowRight, Code2, Moon, Rocket, Search, Sparkles, Sun, Wand2 } from "lucide-react";
+import Link from "@/components/StudioLink";
+import { ArrowRight, ArrowUpRight, Moon, Sun } from "lucide-react";
 import type { SkinRecord } from "@/types/skin";
 import { SkinPreviewCard } from "./SkinPreviewCard";
 
 const CATEGORIES = ["All", "Terminal", "Studio", "Hardware", "Minimal", "Custom"] as const;
+
+const STEPS = [
+  { num: "01", title: "Pick a skin", desc: "Start from a ready-made design and preview it with your own GitHub numbers." },
+  { num: "02", title: "Make it yours", desc: "Move, resize and recolor every element in the studio. Change fonts and canvas size freely." },
+  { num: "03", title: "Paste into your README", desc: "Copy the generated code, or publish your design for others to use." },
+] as const;
 
 export function MarketplaceClient({ initialSkins }: { initialSkins: SkinRecord[] }) {
   const [username, setUsername] = useState("Biltu-Samanta");
@@ -14,9 +18,11 @@ export function MarketplaceClient({ initialSkins }: { initialSkins: SkinRecord[]
   const [category, setCategory] = useState<(typeof CATEGORIES)[number]>("All");
   const [mode, setMode] = useState<"dark" | "light">("dark");
 
-  const filtered = useMemo(() => {
-    return initialSkins.filter((s) => category === "All" || s.category === category);
-  }, [initialSkins, category]);
+  const filtered = useMemo(
+    () => initialSkins.filter((s) => category === "All" || s.category === category),
+    [initialSkins, category],
+  );
+  const showcase = initialSkins.find((s) => s.featured && s.scene) ?? initialSkins.find((s) => s.scene) ?? initialSkins[0];
 
   function applyUser(e: React.FormEvent) {
     e.preventDefault();
@@ -25,162 +31,124 @@ export function MarketplaceClient({ initialSkins }: { initialSkins: SkinRecord[]
 
   return (
     <div className="min-h-screen">
-      {/* Hero Section (GitSkins vibe: subtle grid, live username input, clean SaaS polish) */}
-      <section className="hero-perspective relative overflow-hidden border-b border-white/[0.08] py-16 md:py-22">
-        <div className="pointer-events-none absolute left-1/2 top-0 h-[420px] w-[720px] -translate-x-1/2 rounded-full bg-emerald-500/12 blur-3xl" />
-        <div className="relative mx-auto max-w-5xl px-5 text-center">
-          <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-3.5 py-1 font-mono text-[11px] font-semibold text-emerald-300">
-            <Sparkles className="h-3.5 w-3.5" />
-            100% Free-Tier Stack · Next.js + Clerk + Live SVG Compiler
-          </div>
+      <section className="border-b border-border">
+        <div className="mx-auto grid max-w-7xl gap-10 px-5 py-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.95fr)] lg:items-center lg:py-20">
+          <div>
+            <p className="eyebrow">Animated profile skins for GitHub</p>
+            <h1 className="display mt-5 text-6xl sm:text-7xl lg:text-[5.5rem]">
+              Dress your profile <em className="text-primary">beautifully.</em>
+            </h1>
+            <p className="mt-6 max-w-lg text-base leading-relaxed text-muted-foreground sm:text-lg">
+              Choose a skin, see it with your own GitHub stats, and fine-tune every detail in a visual studio. No code until the very last paste.
+            </p>
 
-          <h1 className="mt-5 text-4xl font-extrabold tracking-tight text-white sm:text-6xl">
-            Your GitHub,{" "}
-            <span className="bg-gradient-to-r from-emerald-300 via-cyan-300 to-indigo-300 bg-clip-text text-transparent">
-              designed like Canva.
-            </span>
-          </h1>
-          <p className="mx-auto mt-4 max-w-2xl text-sm leading-relaxed text-slate-300 sm:text-base">
-            Preview animated GitHub profile skins live with any username, drag &amp; drop custom skins
-            in the free visual Studio Builder, auto-compile to GitHub-safe SVG/README code, and publish
-            straight to the marketplace.
-          </p>
-
-          {/* Live Username Preview Bar */}
-          <form
-            onSubmit={applyUser}
-            className="mx-auto mt-8 flex max-w-xl items-center gap-2 rounded-2xl border border-white/15 bg-[#0c1218]/95 p-2 shadow-2xl shadow-emerald-500/10 backdrop-blur"
-          >
-            <div className="flex flex-1 items-center gap-2 px-3">
-              <Search className="h-4 w-4 text-emerald-400 shrink-0" />
-              <span className="font-mono text-sm text-slate-500">@</span>
+            <form onSubmit={applyUser} className="mt-8 flex max-w-md items-center gap-2 rounded-full border border-input bg-card p-1.5 pl-5 focus-within:border-foreground">
+              <span className="font-mono text-sm text-muted-foreground">@</span>
               <input
                 value={draftUser}
                 onChange={(e) => setDraftUser(e.target.value)}
-                placeholder="Enter GitHub username"
-                className="w-full bg-transparent font-mono text-sm text-white outline-none placeholder:text-slate-500"
+                placeholder="your GitHub username"
+                aria-label="GitHub username"
+                className="min-w-0 flex-1 bg-transparent font-mono text-sm outline-hidden placeholder:text-muted-foreground"
               />
+              <button type="submit" className="btn btn-ink btn-sm shrink-0">
+                Preview <ArrowRight className="h-4 w-4" />
+              </button>
+            </form>
+
+            <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+              <Link href={`/builder?username=${encodeURIComponent(username)}`} className="inline-flex items-center gap-1 font-medium underline decoration-primary decoration-2 underline-offset-4 hover:text-primary">
+                Open the studio <ArrowUpRight className="h-4 w-4" />
+              </Link>
+              <span className="text-muted-foreground">{initialSkins.length} skins · free to remix</span>
             </div>
-            <button
-              type="submit"
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-400 px-5 py-2.5 text-sm font-bold text-[#031510] hover:bg-emerald-300 transition cursor-pointer"
-            >
-              Preview Live
-              <ArrowRight className="h-4 w-4" />
-            </button>
-          </form>
-
-          <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
-            <Link
-              href={`/builder?username=${encodeURIComponent(username)}`}
-              className="inline-flex items-center gap-2 rounded-xl border border-cyan-400/35 bg-cyan-500/10 px-4 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20 transition"
-            >
-              <Wand2 className="h-3.5 w-3.5" />
-              Open Drag-and-Drop Builder
-            </Link>
-            <Link
-              href="/admin"
-              className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2 text-xs font-semibold text-slate-200 hover:bg-white/[0.08] transition"
-            >
-              Manage Marketplace (Admin)
-            </Link>
           </div>
-        </div>
-      </section>
 
-      {/* 3-Step Workflow Banner */}
-      <section className="mx-auto max-w-7xl px-5 pt-12">
-        <div className="grid gap-4 md:grid-cols-3">
-          {[
-            {
-              num: "01",
-              icon: Wand2,
-              title: "Design Visually (Canva-style)",
-              desc: "Drag, drop, reorder or freely position Hero, HUD, Projects, Stack, 3D City & Snake blocks with live color tokens.",
-            },
-            {
-              num: "02",
-              icon: Code2,
-              title: "Auto-Compile to GitHub Code",
-              desc: "Every edit instantly compiles into clean animated SVG + GitHub-safe Dark/Light <picture> README Markdown.",
-            },
-            {
-              num: "03",
-              icon: Rocket,
-              title: "One-Click Publish for Sale",
-              desc: "Set your price ($0 Free or Paid), publish from the Builder, and list immediately on the public storefront.",
-            },
-          ].map((step) => {
-            const Icon = step.icon;
-            return (
-              <div
-                key={step.num}
-                className="rounded-2xl border border-white/[0.08] bg-[#0c1218] p-5 transition hover:border-emerald-400/30"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-xs font-bold text-emerald-400">{step.num}</span>
-                  <Icon className="h-4 w-4 text-cyan-400" />
-                </div>
-                <h3 className="mt-2 font-bold text-white">{step.title}</h3>
-                <p className="mt-1 text-xs leading-relaxed text-slate-400">{step.desc}</p>
+          {showcase && (
+            <Link
+              href={`/skins/${encodeURIComponent(showcase.slug)}?username=${encodeURIComponent(username)}`}
+              className="group relative block"
+              title={`Preview ${showcase.name}`}
+            >
+              <div className="absolute inset-0 translate-x-3 translate-y-3 rounded-2xl bg-primary" aria-hidden="true" />
+              <div className="relative overflow-hidden rounded-2xl border border-ink bg-ink p-2 transition-transform duration-300 group-hover:-translate-x-1 group-hover:-translate-y-1">
+                <img
+                  src={`/api/render?slug=${encodeURIComponent(showcase.slug)}&username=${encodeURIComponent(username)}&block=${showcase.scene ? "scene" : "blk-hero"}&mode=dark`}
+                  alt={`${showcase.name} preview for ${username}`}
+                  fetchPriority="high"
+                  width={860}
+                  height={560}
+                  className="aspect-[860/560] w-full rounded-xl object-cover object-top"
+                />
               </div>
-            );
-          })}
+              <span className="tag absolute -bottom-3 left-5 border-ink bg-card text-foreground">{showcase.name}</span>
+            </Link>
+          )}
         </div>
       </section>
 
-      {/* Marketplace Catalog */}
-      <section className="mx-auto max-w-7xl px-5 py-12">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+      <section className="border-b border-border">
+        <ol className="mx-auto grid max-w-7xl md:grid-cols-3">
+          {STEPS.map((step) => (
+            <li key={step.num} className="border-border px-5 py-8 md:border-l md:first:border-l-0 max-md:border-t max-md:first:border-t-0">
+              <span className="font-display text-4xl text-primary">{step.num}</span>
+              <h2 className="mt-2 text-lg font-semibold">{step.title}</h2>
+              <p className="mt-1 max-w-xs text-sm leading-relaxed text-muted-foreground">{step.desc}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section className="mx-auto max-w-7xl px-5 py-14">
+        <div className="flex flex-wrap items-end justify-between gap-5">
           <div>
-            <h2 className="text-2xl font-bold tracking-tight text-white">
-              Skin Marketplace{" "}
-              <span className="ml-2 rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 font-mono text-xs text-emerald-300">
-                {filtered.length} skins
-              </span>
-            </h2>
-            <p className="text-xs text-slate-400">
-              Showing live previews rendered for <code className="text-emerald-300">@{username}</code> via{" "}
-              <code className="text-slate-300">/api/render</code>
+            <p className="eyebrow">The collection</p>
+            <h2 className="display mt-2 text-5xl">Skin marketplace</h2>
+            <p className="mt-2 text-sm text-muted-foreground">
+              {filtered.length} {filtered.length === 1 ? "skin" : "skins"}, shown with <span className="font-mono text-foreground">@{username}</span>’s live stats.
             </p>
           </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex flex-wrap gap-1 rounded-xl border border-white/10 bg-[#0c1218] p-1">
-              {CATEGORIES.map((cat) => (
-                <button
-                  key={cat}
-                  onClick={() => setCategory(cat)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-medium cursor-pointer transition ${
-                    category === cat
-                      ? "bg-emerald-400 text-[#031510] font-bold"
-                      : "text-slate-400 hover:text-white"
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
-            </div>
-
-            <button
-              onClick={() => setMode(mode === "dark" ? "light" : "dark")}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#0c1218] px-3 py-2 text-xs font-semibold text-slate-200 hover:border-white/25 cursor-pointer"
-            >
-              {mode === "dark" ? <Moon className="h-3.5 w-3.5 text-indigo-300" /> : <Sun className="h-3.5 w-3.5 text-amber-300" />}
-              {mode === "dark" ? "Dark" : "Light"}
-            </button>
-          </div>
+          <button
+            onClick={() => setMode(mode === "dark" ? "light" : "dark")}
+            className="btn btn-line btn-sm"
+            aria-label={`Preview skins in ${mode === "dark" ? "light" : "dark"} mode`}
+          >
+            {mode === "dark" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+            {mode === "dark" ? "Dark" : "Light"}
+          </button>
         </div>
 
-        <div className="mt-6 grid gap-6 md:grid-cols-2">
-          {filtered.map((skin) => (
-            <SkinPreviewCard key={skin.id} skin={skin} username={username} mode={mode} />
+        <div className="mt-6 flex gap-1 overflow-x-auto border-b border-border" role="group" aria-label="Filter by category">
+          {CATEGORIES.map((cat) => (
+            <button
+              key={cat}
+              onClick={() => setCategory(cat)}
+              aria-pressed={category === cat}
+              className={`-mb-px shrink-0 cursor-pointer border-b-2 px-3 py-2.5 text-sm transition-colors ${
+                category === cat ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {cat}
+            </button>
           ))}
         </div>
+
+        {filtered.length === 0 ? (
+          <p className="py-16 text-center text-sm text-muted-foreground">No skins in this category yet.</p>
+        ) : (
+          <div className="mt-8 grid gap-x-6 gap-y-10 sm:grid-cols-2 xl:grid-cols-3">
+            {filtered.map((skin) => (
+              <SkinPreviewCard key={skin.id} skin={skin} username={username} mode={mode} />
+            ))}
+          </div>
+        )}
       </section>
 
-      <footer className="border-t border-white/[0.08] py-8 text-center text-xs text-slate-500">
-        GitSkin Studio · Built with Next.js App Router, Clerk Auth, Tailwind CSS &amp; Custom Live SVG Compiler · Free-Tier Ready
+      <footer className="border-t border-border">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-5 py-8 text-sm text-muted-foreground">
+          <span className="font-display text-xl text-foreground">GitSkin Studio</span>
+          <span>Design it visually. Paste it once.</span>
+        </div>
       </footer>
     </div>
   );

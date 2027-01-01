@@ -52,19 +52,19 @@ export function ContextualToolbar({
 
   if (!node) {
     return (
-      <div className="flex h-11 shrink-0 items-center justify-center gap-2 border-b border-white/[0.06] bg-[#0e141b] px-4 text-xs text-slate-400">
-        <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
+      <div className="flex h-11 shrink-0 items-center justify-center gap-2 border-b border-border bg-card px-4 text-xs text-muted-foreground">
+        <Sparkles className="h-3.5 w-3.5 text-primary" />
         <span>
-          Click any element to edit · <b className="text-slate-200">Double-click text</b> to type directly · Drag elements from the left panel onto the canvas
+          Click any element to edit · <b className="text-foreground">Double-click text</b> to type directly · Drag elements from the left panel onto the canvas
         </span>
       </div>
     );
   }
 
   return (
-    <div className="flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-white/[0.08] bg-[#101720] px-2.5 py-1.5">
+    <div className="flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-border bg-card px-2.5 py-1.5">
       <div className="flex flex-wrap items-center gap-1">
-        <span className="max-w-[82px] truncate rounded-md bg-white/[0.06] px-1.5 py-1 text-[10px] font-semibold text-emerald-300" title={node.name}>
+        <span className="max-w-[82px] truncate rounded-md bg-muted px-1.5 py-1 text-[10px] font-semibold text-primary" title={node.name}>
           {node.name}
         </span>
 
@@ -74,27 +74,27 @@ export function ContextualToolbar({
             <select
               value={node.fontFamily}
               onChange={(e) => onUpdateNode({ fontFamily: e.target.value } as Partial<SceneNode>)}
-              className="h-7 max-w-[116px] truncate rounded-lg border border-white/10 bg-[#080d12] px-1.5 text-[11px] text-white outline-none hover:border-white/25"
+              className="h-7 max-w-[116px] truncate rounded-lg border border-border bg-card px-1.5 text-[11px] text-foreground outline-hidden hover:border-border"
             >
               {FONT_OPTIONS.map((f) => (
                 <option key={f.label} value={f.value}>{f.label}</option>
               ))}
             </select>
 
-            <div className="flex h-7 items-center rounded-lg border border-white/10 bg-[#080d12]">
+            <div className="flex h-7 items-center rounded-lg border border-border bg-card">
               <button
                 onClick={() => onUpdateNode({ fontSize: Math.max(8, node.fontSize - 2) } as Partial<SceneNode>)}
-                className="px-1.5 text-slate-300 hover:text-white cursor-pointer"
+                className="px-1.5 text-foreground hover:text-foreground cursor-pointer"
                 title="Decrease size"
               >
                 <Minus className="h-3 w-3" />
               </button>
-              <span className="w-8 text-center font-mono text-[11px] font-semibold text-white">
+              <span className="w-8 text-center font-mono text-[11px] font-semibold text-foreground">
                 {node.fontSize}
               </span>
               <button
                 onClick={() => onUpdateNode({ fontSize: Math.min(72, node.fontSize + 2) } as Partial<SceneNode>)}
-                className="px-1.5 text-slate-300 hover:text-white cursor-pointer"
+                className="px-1.5 text-foreground hover:text-foreground cursor-pointer"
                 title="Increase size"
               >
                 <Plus className="h-3 w-3" />
@@ -107,8 +107,8 @@ export function ContextualToolbar({
               }
               className={`flex h-7 w-7 items-center justify-center rounded-lg border cursor-pointer ${
                 node.fontWeight >= 700
-                  ? "border-emerald-400/50 bg-emerald-500/20 text-emerald-300"
-                  : "border-white/10 bg-[#080d12] text-slate-300"
+                  ? "border-primary/50 bg-primary/20 text-primary"
+                  : "border-border bg-card text-foreground"
               }`}
               title="Toggle Bold"
             >
@@ -117,14 +117,14 @@ export function ContextualToolbar({
 
             <label
               title="Text Color"
-              className="flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-white/10 bg-[#080d12] px-1.5"
+              className="flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-border bg-card px-1.5"
             >
-              <span className="text-[11px] font-bold text-white">A</span>
+              <span className="text-[11px] font-bold text-foreground">A</span>
               <input
                 type="color"
                 value={node.textColor.slice(0, 7)}
                 onChange={(e) => onUpdateNode({ textColor: e.target.value, textGradient: null } as Partial<SceneNode>)}
-                className="h-4 w-4 cursor-pointer rounded border border-white/25 bg-transparent"
+                className="h-4 w-4 cursor-pointer rounded border border-border bg-transparent"
               />
             </label>
 
@@ -135,12 +135,12 @@ export function ContextualToolbar({
                   onClick={() => onUpdateNode({ textGradient: gp.spec } as Partial<SceneNode>)}
                   title={`Text gradient: ${gp.name}`}
                   style={{ background: gradientToCss(gp.spec) }}
-                  className="h-4.5 w-4.5 rounded-full border border-white/30 cursor-pointer hover:scale-110 transition"
+                  className="h-4.5 w-4.5 rounded-full border border-border cursor-pointer hover:scale-110 transition"
                 />
               ))}
             </div>
 
-            <div className="flex h-7 items-center overflow-hidden rounded-lg border border-white/10 bg-[#080d12]">
+            <div className="flex h-7 items-center overflow-hidden rounded-lg border border-border bg-card">
               {(
                 [
                   ["left", AlignLeft],
@@ -152,7 +152,7 @@ export function ContextualToolbar({
                   key={al}
                   onClick={() => onUpdateNode({ align: al } as Partial<SceneNode>)}
                   className={`flex h-full w-7 items-center justify-center cursor-pointer ${
-                    node.align === al ? "bg-emerald-500/20 text-emerald-300" : "text-slate-400 hover:text-white"
+                    node.align === al ? "bg-primary/20 text-primary" : "text-muted-foreground hover:text-foreground"
                   }`}
                   title={`Align ${al}`}
                 >
@@ -166,7 +166,7 @@ export function ContextualToolbar({
         {/* TECH BADGE quick bar */}
         {node.type === "tech_badge" && (
           <>
-            <div className="flex h-7 overflow-hidden rounded-lg border border-white/10 bg-[#080d12]">
+            <div className="flex h-7 overflow-hidden rounded-lg border border-border bg-card">
               {(
                 [
                   ["both", "Logo + Text"],
@@ -187,21 +187,21 @@ export function ContextualToolbar({
                   }}
                   className={`px-2.5 text-[11px] font-medium cursor-pointer transition ${
                     node.displayMode === dm
-                      ? "bg-emerald-400 text-[#031510] font-bold"
-                      : "text-slate-300 hover:text-white"
+                      ? "bg-primary text-primary-foreground font-bold"
+                      : "text-foreground hover:text-foreground"
                   }`}
                 >
                   {label}
                 </button>
               ))}
             </div>
-            <label className="flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-white/10 bg-[#080d12] px-2 text-[11px] text-slate-300">
+            <label className="flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-border bg-card px-2 text-[11px] text-foreground">
               Icon
               <input
                 type="color"
                 value={node.iconColor.slice(0, 7)}
                 onChange={(e) => onUpdateNode({ iconColor: e.target.value } as Partial<SceneNode>)}
-                className="h-4 w-4 cursor-pointer rounded border border-white/25 bg-transparent"
+                className="h-4 w-4 cursor-pointer rounded border border-border bg-transparent"
               />
             </label>
           </>
@@ -210,7 +210,7 @@ export function ContextualToolbar({
         {/* IMAGE quick bar */}
         {node.type === "image" && (
           <>
-            <label className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-500/20 border border-emerald-400/40 px-2.5 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-500/30">
+            <label className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg bg-primary/20 border border-primary/40 px-2.5 text-[11px] font-semibold text-primary hover:bg-primary/30">
               <ImagePlus className="h-3.5 w-3.5" />
               Replace Photo
               <input type="file" accept="image/*" className="hidden" onChange={(e) => uploadPhoto(e.target.files?.[0])} />
@@ -219,13 +219,13 @@ export function ContextualToolbar({
               onClick={() =>
                 onUpdateNode({ borderRadius: node.borderRadius > 40 ? 12 : Math.round(node.width / 2) } as Partial<SceneNode>)
               }
-              className="h-7 rounded-lg border border-white/10 bg-[#080d12] px-2.5 text-[11px] text-slate-200 hover:border-white/25 cursor-pointer"
+              className="h-7 rounded-lg border border-border bg-card px-2.5 text-[11px] text-foreground hover:border-border cursor-pointer"
             >
               {node.borderRadius > 40 ? "Rounded Square" : "Make Circle"}
             </button>
             <button
               onClick={() => onUpdateNode({ sourceMode: "github_avatar", customDataUri: null } as Partial<SceneNode>)}
-              className="h-7 rounded-lg border border-white/10 bg-[#080d12] px-2.5 text-[11px] text-slate-200 hover:border-white/25 cursor-pointer"
+              className="h-7 rounded-lg border border-border bg-card px-2.5 text-[11px] text-foreground hover:border-border cursor-pointer"
             >
               Use GH Avatar
             </button>
@@ -234,7 +234,7 @@ export function ContextualToolbar({
 
         {/* SHAPE / CARD quick fill */}
         {(node.type === "shape" || node.type === "stat_card" || node.type === "repo_card") && (
-          <label className="flex h-7 cursor-pointer items-center gap-1.5 rounded-lg border border-white/10 bg-[#080d12] px-2 text-[11px] text-slate-300">
+          <label className="flex h-7 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-card px-2 text-[11px] text-foreground">
             Fill
             <input
               type="color"
@@ -242,19 +242,19 @@ export function ContextualToolbar({
               onChange={(e) =>
                 onUpdateNode({ fill: { ...node.fill, kind: "solid", color: e.target.value } })
               }
-              className="h-4 w-4 cursor-pointer rounded border border-white/25 bg-transparent"
+              className="h-4 w-4 cursor-pointer rounded border border-border bg-transparent"
             />
           </label>
         )}
 
         {/* Common Actions */}
-        <div className="mx-1 h-4 w-px bg-white/10" />
+        <div className="mx-1 h-4 w-px bg-muted" />
         <button
           onClick={onOpenAnimate}
           className={`inline-flex h-7 items-center gap-1 rounded-lg border px-2 text-[10.5px] font-semibold cursor-pointer ${
             node.animation.preset !== "none"
-              ? "border-cyan-400/50 bg-cyan-500/15 text-cyan-200"
-              : "border-white/10 bg-[#080d12] text-slate-300 hover:text-white"
+              ? "border-primary/50 bg-primary/15 text-primary"
+              : "border-border bg-card text-foreground hover:text-foreground"
           }`}
         >
           <Zap className="h-3 w-3" />
@@ -262,7 +262,7 @@ export function ContextualToolbar({
         </button>
         <button
           onClick={onCenterH}
-          className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-[#080d12] text-slate-300 hover:text-white cursor-pointer"
+          className="flex h-7 w-7 items-center justify-center rounded-lg border border-border bg-card text-foreground hover:text-foreground cursor-pointer"
           title="Center Horizontally"
         >
           <AlignHorizontalJustifyCenter className="h-3.5 w-3.5" />
@@ -272,7 +272,7 @@ export function ContextualToolbar({
       <div className="flex shrink-0 items-center gap-1">
         <button
           onClick={onDuplicate}
-          className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-[#080d12] text-slate-200 hover:bg-white/10 cursor-pointer"
+          className="flex h-7 w-7 items-center justify-center rounded-lg border border-border bg-card text-foreground hover:bg-muted cursor-pointer"
           title="Duplicate (Ctrl+D)"
           aria-label="Duplicate"
         >
@@ -280,7 +280,7 @@ export function ContextualToolbar({
         </button>
         <button
           onClick={onDelete}
-          className="flex h-7 w-7 items-center justify-center rounded-lg border border-rose-500/30 bg-rose-500/15 text-rose-200 hover:bg-rose-500/30 cursor-pointer"
+          className="flex h-7 w-7 items-center justify-center rounded-lg border border-destructive/30 bg-destructive/15 text-destructive hover:bg-destructive/30 cursor-pointer"
           title="Delete (Del)"
           aria-label="Delete"
         >

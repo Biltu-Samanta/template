@@ -1,7 +1,5 @@
-"use client";
-
-import Link from "next/link";
-import { ArrowUpRight, Sparkles, Wand2 } from "lucide-react";
+import Link from "@/components/StudioLink";
+import { ArrowUpRight, Wand2 } from "lucide-react";
 import type { SkinRecord } from "@/types/skin";
 
 export function SkinPreviewCard({
@@ -14,86 +12,48 @@ export function SkinPreviewCard({
   mode: "dark" | "light";
 }) {
   const isFree = skin.priceCents === 0;
-  const priceLabel = isFree ? "FREE" : `$${(skin.priceCents / 100).toFixed(2)}`;
-  const previewSrc = skin.scene
-    ? `/api/render?slug=${encodeURIComponent(skin.slug)}&username=${encodeURIComponent(
-        username || "Biltu-Samanta"
-      )}&block=scene&mode=${mode}`
-    : `/api/render?slug=${encodeURIComponent(skin.slug)}&username=${encodeURIComponent(
-        username || "Biltu-Samanta"
-      )}&block=blk-hero&mode=${mode}`;
+  const priceLabel = isFree ? "Free" : `$${(skin.priceCents / 100).toFixed(2)}`;
+  const user = encodeURIComponent(username || "Biltu-Samanta");
+  const previewSrc = `/api/render?slug=${encodeURIComponent(skin.slug)}&username=${user}&block=${skin.scene ? "scene" : "blk-hero"}&mode=${mode}`;
+  const detailHref = `/skins/${encodeURIComponent(skin.slug)}?username=${user}`;
 
   return (
-    <article className="group flex flex-col overflow-hidden rounded-2xl border border-white/[0.09] bg-[#0c1218] transition hover:border-emerald-400/45 hover:shadow-xl hover:shadow-emerald-500/10">
+    <article className="group flex flex-col">
       <Link
-        href={`/skins/${encodeURIComponent(skin.slug)}?username=${encodeURIComponent(username || "Biltu-Samanta")}`}
-        className={`relative block overflow-hidden border-b border-white/[0.08] p-3 ${
-          mode === "dark" ? "bg-[#0d1117]" : "bg-white"
-        }`}
+        href={detailHref}
+        className={`relative block overflow-hidden rounded-xl border border-border p-2 transition-colors group-hover:border-foreground ${mode === "dark" ? "skin-stage-dark" : "skin-stage"}`}
       >
-        {/* Real compiled SVG served live from our Next.js /api/render route */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={previewSrc}
           alt={`${skin.name} live preview for ${username}`}
-          className={`${skin.scene ? "aspect-[16/9.2] object-cover object-top" : "h-auto"} w-full rounded-lg transition duration-300 group-hover:scale-[1.015]`}
+          loading="lazy"
+          className="aspect-[16/10] w-full rounded-lg object-cover object-top transition-transform duration-500 group-hover:scale-[1.02]"
         />
-        {skin.scene && (
-          <div className="pointer-events-none absolute inset-x-3 bottom-3 h-14 rounded-b-lg bg-gradient-to-t from-[#0c1218] via-[#0c1218]/45 to-transparent" />
-        )}
+        {skin.featured && <span className="tag tag-accent absolute left-4 top-4">Featured</span>}
       </Link>
 
-      <div className="flex flex-1 flex-col p-5">
-        <div className="mb-2 flex items-center gap-1.5">
-          {skin.featured && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400 px-2.5 py-0.5 text-[10px] font-bold text-[#031510]">
-              <Sparkles className="h-2.5 w-2.5" /> FEATURED
-            </span>
-          )}
-          <span className="rounded-full border border-white/15 bg-white/[0.04] px-2.5 py-0.5 text-[10px] font-mono font-semibold uppercase text-slate-300">
-            {skin.category}
-          </span>
-        </div>
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h3 className="text-lg font-bold tracking-tight text-white">{skin.name}</h3>
-            <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-400">{skin.tagline}</p>
-          </div>
-          <span
-            className={`shrink-0 rounded-lg px-2.5 py-1 font-mono text-xs font-bold ${
-              isFree
-                ? "border border-emerald-400/30 bg-emerald-500/15 text-emerald-300"
-                : "border border-cyan-400/30 bg-cyan-500/15 text-cyan-300"
-            }`}
-          >
-            {priceLabel}
-          </span>
-        </div>
+      <div className="mt-4 grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3">
+        <h3 className="truncate font-display text-2xl leading-tight">{skin.name}</h3>
+        <span className={`font-mono text-sm ${isFree ? "text-muted-foreground" : "font-medium text-primary"}`}>{priceLabel}</span>
+      </div>
+      <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-muted-foreground">{skin.tagline}</p>
 
-        <div className="mt-4 flex items-center justify-between text-[11px] font-mono text-slate-500">
-          <span>
-            {skin.blocks.filter((b) => b.visible).length} blocks · by {skin.authorName}
-          </span>
-          <span>{skin.salesCount} uses</span>
-        </div>
+      <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+        <span className="tag">{skin.category}</span>
+        <span>by {skin.authorName}</span>
+        <span aria-hidden="true">·</span>
+        <span>{skin.salesCount} uses</span>
+      </div>
 
-        <div className="mt-4 flex gap-2 pt-3 border-t border-white/[0.07]">
-          <Link
-            href={`/skins/${encodeURIComponent(skin.slug)}?username=${encodeURIComponent(username || "Biltu-Samanta")}`}
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-400 px-3 py-2 text-xs font-bold text-[#031510] hover:bg-emerald-300 transition"
-          >
-            {isFree ? "Preview & Export" : `Preview · ${priceLabel}`}
-            <ArrowUpRight className="h-3.5 w-3.5" />
-          </Link>
-          <Link
-            href={`/builder?skin=${encodeURIComponent(skin.slug)}`}
-            title="Remix & edit inside Drag-and-Drop Builder"
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs font-semibold text-slate-200 hover:border-cyan-400/40 hover:text-cyan-300 transition"
-          >
-            <Wand2 className="h-3.5 w-3.5" />
-            Remix
-          </Link>
-        </div>
+      <div className="mt-4 flex gap-2">
+        <Link href={detailHref} className="btn btn-ink btn-sm flex-1">
+          {isFree ? "Preview & export" : `Preview · ${priceLabel}`}
+          <ArrowUpRight className="h-4 w-4" />
+        </Link>
+        <Link href={`/builder?skin=${encodeURIComponent(skin.slug)}`} title="Edit this skin in the studio" className="btn btn-line btn-sm">
+          <Wand2 className="h-4 w-4" />
+          Remix
+        </Link>
       </div>
     </article>
   );

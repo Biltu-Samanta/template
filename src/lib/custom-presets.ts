@@ -7,10 +7,10 @@ import {
   type SceneNode,
 } from "@/types/scene";
 
-const MONO = FONT_OPTIONS[0].value;
-const SANS = FONT_OPTIONS[1].value;
-const SERIF = FONT_OPTIONS[5].value;
-const IMPACT = FONT_OPTIONS[6].value;
+const MONO = (FONT_OPTIONS[0]?.value ?? "monospace");
+const SANS = (FONT_OPTIONS[1]?.value ?? "monospace");
+const SERIF = (FONT_OPTIONS[5]?.value ?? "monospace");
+const IMPACT = (FONT_OPTIONS[6]?.value ?? "monospace");
 
 function base(
   id: string,
@@ -81,12 +81,12 @@ function txt(
 ): SceneNode {
   return {
     ...base(id, name, x, y, w, h, {
-      fill: opts.fill,
+      ...(opts.fill ? {fill:opts.fill} : {}),
       borderColor: opts.border ?? "#1e293b",
       borderWidth: opts.bw ?? 0,
       borderRadius: opts.radius ?? 8,
       rotation: opts.rotation ?? 0,
-      animation: opts.anim,
+      ...(opts.anim ? {animation:opts.anim} : {}),
     }),
     type: "text",
     text,
@@ -146,7 +146,7 @@ export function buildVintageCassette(): SceneDocument {
       { ...base("cas-body", "Cassette Shell", 34, 28, 792, 342, { borderRadius: 20, fill: gradientFill("#262c36", shell, 145), borderColor: "#4b5563", borderWidth: 2 }), type: "shape", shapeKind: "rect" },
       // 4 corner screws
       ...[[52, 46], [792, 46], [52, 336], [792, 336]].map(([x, y], i) => ({
-        ...base(`cas-s-${i}`, `Screw ${i + 1}`, x, y, 16, 16, { borderRadius: 99, fill: solidFill("#4b5563"), borderColor: "#0f172a", borderWidth: 1.5 }),
+        ...base(`cas-s-${i}`, `Screw ${i + 1}`, x ?? 0, y ?? 0, 16, 16, { borderRadius: 99, fill: solidFill("#4b5563"), borderColor: "#0f172a", borderWidth: 1.5 }),
         type: "shape" as const,
         shapeKind: "circle" as const,
       })),
@@ -243,7 +243,7 @@ export function buildSecurityBadge(): SceneDocument {
         metric,
         label,
         sublabel,
-        accentColor: [cyan, "#34d399", indigo, "#f472b6"][i],
+        accentColor: ([cyan, "#34d399", indigo, "#f472b6"][i] ?? "#34d399"),
         valueColor: ink,
         labelColor: muted,
         fontFamily: MONO,

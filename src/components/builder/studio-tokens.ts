@@ -132,9 +132,7 @@ export const GRADIENT_PRESETS: GradientPreset[] = [
 ];
 
 export const TEXT_GRADIENT_PRESETS: GradientPreset[] = [
-  GRADIENT_PRESETS[2],
-  GRADIENT_PRESETS[3],
-  GRADIENT_PRESETS[4],
+  ...GRADIENT_PRESETS.slice(2,5),
   {
     id: "ice-white",
     name: "Ice White",
