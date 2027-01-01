@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2, Code2, Moon, Search, ShoppingBag, Sun, Wand2 } from "lucide-react";
 import type { GitHubProfileData, SkinRecord } from "@/types/skin";
+import { compileSceneSvg } from "@/lib/scene-compiler";
 import { compileFullSkinSvg, compileReadmeMarkdown } from "@/lib/svg-compiler";
 import { ReadmeExportModal } from "./ReadmeExportModal";
 
@@ -27,11 +28,17 @@ export function SkinDetailClient({
   const origin = typeof window !== "undefined" ? window.location.origin : "http://127.0.0.1:3000";
 
   const fullSvg = useMemo(
-    () => compileFullSkinSvg(skin, stats, mode),
+    () =>
+      skin.scene
+        ? compileSceneSvg(skin.scene, stats, { title: skin.name })
+        : compileFullSkinSvg(skin, stats, mode),
     [skin, stats, mode]
   );
   const readmeCode = useMemo(
-    () => compileReadmeMarkdown(skin, stats.username, origin),
+    () =>
+      skin.scene
+        ? `<p align="center">\n  <a href="https://github.com/${encodeURIComponent(stats.username)}">\n    <img src="${origin}/api/render?slug=${encodeURIComponent(skin.slug)}&username=${encodeURIComponent(stats.username)}&block=scene" width="100%" alt="${skin.name}" />\n  </a>\n</p>\n`
+        : compileReadmeMarkdown(skin, stats.username, origin),
     [skin, stats.username, origin]
   );
 
@@ -81,21 +88,32 @@ export function SkinDetailClient({
             mode === "dark" ? "bg-[#0d1117]" : "bg-white"
           }`}
         >
-          <div className="space-y-3">
-            {skin.blocks
-              .filter((b) => b.visible)
-              .map((blk) => (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  key={`${blk.id}-${mode}-${stats.username}`}
-                  src={`/api/render?slug=${encodeURIComponent(skin.slug)}&username=${encodeURIComponent(
-                    stats.username
-                  )}&block=${encodeURIComponent(blk.id)}&mode=${mode}`}
-                  alt={blk.label}
-                  className="mx-auto block h-auto w-full max-w-[860px]"
-                />
-              ))}
-          </div>
+          {skin.scene ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={`/api/render?slug=${encodeURIComponent(skin.slug)}&username=${encodeURIComponent(
+                stats.username
+              )}&block=scene&mode=${mode}`}
+              alt={skin.name}
+              className="mx-auto block h-auto w-full max-w-[860px]"
+            />
+          ) : (
+            <div className="space-y-3">
+              {skin.blocks
+                .filter((b) => b.visible)
+                .map((blk) => (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    key={`${blk.id}-${mode}-${stats.username}`}
+                    src={`/api/render?slug=${encodeURIComponent(skin.slug)}&username=${encodeURIComponent(
+                      stats.username
+                    )}&block=${encodeURIComponent(blk.id)}&mode=${mode}`}
+                    alt={blk.label}
+                    className="mx-auto block h-auto w-full max-w-[860px]"
+                  />
+                ))}
+            </div>
+          )}
         </div>
 
         {/* Sticky Sidebar Controls */}

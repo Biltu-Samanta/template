@@ -35,6 +35,7 @@ export async function POST(req: NextRequest) {
       layoutMode: body.layoutMode === "free" ? "free" : "stack",
       theme: body.theme,
       blocks: body.blocks,
+      scene: body.scene,
     });
     return NextResponse.json({ skin: saved }, { status: 201 });
   } catch (err) {

@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { fetchGitHubProfile } from "@/lib/github";
 import { getSkinBySlugOrId, listSkins } from "@/lib/store";
-import { SkinBuilder } from "@/components/builder/SkinBuilder";
+import { ProEditor } from "@/components/builder/ProEditor";
 
 async function BuilderLoader({ searchParams }: { searchParams: Promise<{ skin?: string; username?: string }> }) {
   await connection();
@@ -12,7 +12,7 @@ async function BuilderLoader({ searchParams }: { searchParams: Promise<{ skin?: 
   const all = await listSkins(true);
   const target = (slug ? await getSkinBySlugOrId(slug) : null) || all[0];
   const stats = await fetchGitHubProfile(username);
-  return <SkinBuilder initialSkin={target} initialStats={stats} isNew={!slug} />;
+  return <ProEditor initialSkin={target} initialStats={stats} isNew={!slug} />;
 }
 
 export default function BuilderPage({
@@ -24,7 +24,7 @@ export default function BuilderPage({
     <Suspense
       fallback={
         <div className="flex h-[calc(100vh-4rem)] items-center justify-center font-mono text-sm text-emerald-400">
-          Loading GitSkin Studio Canvas…
+          Loading GitSkin Pro Atomic Editor…
         </div>
       }
     >

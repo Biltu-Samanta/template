@@ -15,9 +15,13 @@ export function SkinPreviewCard({
 }) {
   const isFree = skin.priceCents === 0;
   const priceLabel = isFree ? "FREE" : `$${(skin.priceCents / 100).toFixed(2)}`;
-  const previewSrc = `/api/render?slug=${encodeURIComponent(skin.slug)}&username=${encodeURIComponent(
-    username || "Biltu-Samanta"
-  )}&block=blk-hero&mode=${mode}`;
+  const previewSrc = skin.scene
+    ? `/api/render?slug=${encodeURIComponent(skin.slug)}&username=${encodeURIComponent(
+        username || "Biltu-Samanta"
+      )}&block=scene&mode=${mode}`
+    : `/api/render?slug=${encodeURIComponent(skin.slug)}&username=${encodeURIComponent(
+        username || "Biltu-Samanta"
+      )}&block=blk-hero&mode=${mode}`;
 
   return (
     <article className="group flex flex-col overflow-hidden rounded-2xl border border-white/[0.09] bg-[#0c1218] transition hover:border-emerald-400/45 hover:shadow-xl hover:shadow-emerald-500/10">
@@ -43,7 +47,7 @@ export function SkinPreviewCard({
         <img
           src={previewSrc}
           alt={`${skin.name} live preview for ${username}`}
-          className="h-auto w-full rounded-lg transition duration-300 group-hover:scale-[1.015]"
+          className={`${skin.scene ? "aspect-[16/7.2] object-cover object-top" : "h-auto"} w-full rounded-lg transition duration-300 group-hover:scale-[1.015]`}
         />
       </Link>
 

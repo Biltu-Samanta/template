@@ -65,6 +65,8 @@ export interface CanvasBlock {
   };
 }
 
+import type { SceneDocument } from "./scene";
+
 export interface SkinRecord {
   id: string;
   slug: string;
@@ -80,6 +82,7 @@ export interface SkinRecord {
   layoutMode: "stack" | "free";
   theme: SkinTheme;
   blocks: CanvasBlock[];
+  scene?: SceneDocument; // v2 atomic Canva/Figma-level scene graph
   createdAt: string;
   updatedAt: string;
 }

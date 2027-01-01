@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { fetchGitHubProfile } from "@/lib/github";
 import { getSkinBySlugOrId, listSkins } from "@/lib/store";
+import { compileSceneSvg } from "@/lib/scene-compiler";
 import { compileBlockSvg, compileFullSkinSvg } from "@/lib/svg-compiler";
 
 export async function GET(req: NextRequest) {
@@ -21,12 +22,17 @@ export async function GET(req: NextRequest) {
 
   const stats = await fetchGitHubProfile(username);
   let svg: string;
-  if (blockId) {
+  if (skin.scene && !blockId) {
+    svg = compileSceneSvg(skin.scene, stats, { title: `${skin.name} — ${stats.username}` });
+  } else if (skin.scene && blockId === "scene") {
+    svg = compileSceneSvg(skin.scene, stats, { title: `${skin.name} — ${stats.username}` });
+  } else if (blockId) {
     const blk = skin.blocks.find((b) => b.id === blockId || b.type === blockId);
-    if (!blk) {
-      return NextResponse.json({ error: `Block '${blockId}' not found` }, { status: 404 });
-    }
-    svg = compileBlockSvg(blk, skin.theme, stats, mode);
+    svg = blk
+      ? compileBlockSvg(blk, skin.theme, stats, mode)
+      : skin.scene
+        ? compileSceneSvg(skin.scene, stats, { title: `${skin.name} — ${stats.username}` })
+        : compileFullSkinSvg(skin, stats, mode);
   } else {
     svg = compileFullSkinSvg(skin, stats, mode);
   }
