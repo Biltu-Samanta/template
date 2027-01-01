@@ -249,8 +249,11 @@ export function buildDevReceipt(): SceneDocument {
       { ...b("rc-av", "Customer Photo", 190, 146, 120, 120, { groupId: "grp-rc", borderRadius: 99, borderColor: ink, borderWidth: 2, fill: solidFill("#e4e4e7") }), type: "image", sourceMode: "github_avatar", customDataUri: null, objectFit: "cover", altText: "Customer", showReticles: false },
       t("rc-cust", "Customer Name", "{{displayName}}", 64, 278, 372, 28, { groupId: "grp-rc", font: SERIF, size: 22, weight: 700, color: ink, align: "center" }),
       { ...b("rc-sep2", "Dashed Rule 2", 66, 314, 368, 2, { groupId: "grp-rc", fill: solidFill("transparent"), borderColor: "#a1a1aa", borderWidth: 1.5, borderDashed: true }), type: "shape", shapeKind: "line" },
-      // Itemized rows
-      t("rc-items", "Itemized Stats", "ITEM                         QTY\n--------------------------------\nAnnual Commits        {{contributions}}\nPublic Repositories        {{repos}}\nOriginal Builds            {{ownRepos}}\nBest Commit Streak          {{bestStreak}}\nActive Days                {{activeDays}}\nStars Collected               {{stars}}\nForks Earned                  {{forks}}", 68, 330, 364, 186, { groupId: "grp-rc", font: MONO, size: 11.5, weight: 700, color: ink, lh: 1.72 }),
+      // Itemized rows (2 separate flush-left / flush-right text layers so SVG never collapses spaces!)
+      t("rc-items-h", "Receipt Header L", "ITEM", 68, 326, 200, 20, { groupId: "grp-rc", font: MONO, size: 11, weight: 800, color: muted }),
+      t("rc-items-hr", "Receipt Header R", "QTY", 268, 326, 164, 20, { groupId: "grp-rc", font: MONO, size: 11, weight: 800, color: muted, align: "right" }),
+      t("rc-items-l", "Itemized Labels", "Annual Commits\nPublic Repositories\nOriginal Builds\nBest Commit Streak\nActive Days\nStars Collected\nForks Earned", 68, 350, 240, 166, { groupId: "grp-rc", font: MONO, size: 11.5, weight: 700, color: ink, lh: 1.92 }),
+      t("rc-items-r", "Itemized Values", "{{contributions}}\n{{repos}}\n{{ownRepos}}\n{{bestStreak}}\n{{activeDays}}\n{{stars}}\n{{forks}}", 308, 350, 124, 166, { groupId: "grp-rc", font: MONO, size: 11.5, weight: 800, color: ink, align: "right", lh: 1.92 }),
       { ...b("rc-sep3", "Dashed Rule 3", 66, 522, 368, 2, { groupId: "grp-rc", fill: solidFill("transparent"), borderColor: "#18181b", borderWidth: 2, borderDashed: false }), type: "shape", shapeKind: "line" },
       t("rc-tot", "Total Line", "PRIMARY STACK:  {{topLang}}", 68, 536, 364, 26, { groupId: "grp-rc", font: MONO, size: 12.5, weight: 800, color: ink, align: "center" }),
       t("rc-thx", "Thanks Note", "THANK YOU FOR SHIPPING!\n★  STAR A REPO TO TIP  ★", 68, 570, 364, 38, { groupId: "grp-rc", font: MONO, size: 10.5, weight: 700, color: muted, align: "center", lh: 1.45 }),
@@ -273,8 +276,8 @@ export function buildDevReceipt(): SceneDocument {
         showSprite: true,
         fontFamily: MONO,
       })),
-      { ...b("rc-lang", "Ingredients Bar", 484, 514, 336, 76, { borderRadius: 12, fill: solidFill("#161c24"), borderColor: "#2c3644", borderWidth: 1.2 }), type: "lang_bar", title: "INGREDIENTS  //  LANGUAGES", barHeight: 10, showLegend: true, labelColor: "#e2e8f0", fontFamily: MONO },
-      { ...b("rc-snake", "Steam Loop", 484, 608, 336, 100, { borderRadius: 12, fill: solidFill("#161c24"), borderColor: "#2c3644", borderWidth: 1.2 }), type: "snake", title: "LIVE BREW", snakeColor: "#34d399", accentSecondary: "#fbbf24", accentTertiary: "#38bdf8", emptyCellColor: "#1f2733", labelColor: "#94a3b8", sweepSeconds: 18, fontFamily: MONO },
+      { ...b("rc-lang", "Ingredients Bar", 484, 508, 336, 98, { borderRadius: 12, fill: solidFill("#161c24"), borderColor: "#2c3644", borderWidth: 1.2 }), type: "lang_bar", title: "INGREDIENTS  //  LANGUAGES", barHeight: 10, showLegend: true, labelColor: "#e2e8f0", fontFamily: MONO },
+      { ...b("rc-snake", "Steam Loop", 484, 620, 336, 92, { borderRadius: 12, fill: solidFill("#161c24"), borderColor: "#2c3644", borderWidth: 1.2 }), type: "snake", title: "LIVE BREW", snakeColor: "#34d399", accentSecondary: "#fbbf24", accentTertiary: "#38bdf8", emptyCellColor: "#1f2733", labelColor: "#94a3b8", sweepSeconds: 18, fontFamily: MONO },
     ],
   };
 }

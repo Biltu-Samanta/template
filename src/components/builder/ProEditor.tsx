@@ -405,11 +405,12 @@ export function ProEditor({
   const fitZoom = useCallback(() => {
     const el = mainRef.current;
     if (!el) return;
-    const availW = el.clientWidth - 64;
+    const availW = el.clientWidth - 96;
     const availH = el.clientHeight - 72;
     const fitW = availW / scene.canvas.width;
     const fitH = scene.canvas.height <= 960 ? availH / scene.canvas.height : fitW;
-    const target = Math.max(0.42, Math.min(1.05, Math.min(fitW, fitH)));
+    const cap = scene.canvas.height > 960 ? 0.78 : 1.0;
+    const target = Math.max(0.42, Math.min(cap, Math.min(fitW, fitH)));
     setZoom(Math.round(target * 100) / 100);
   }, [scene.canvas.width, scene.canvas.height]);
 

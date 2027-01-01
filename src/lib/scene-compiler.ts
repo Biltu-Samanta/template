@@ -305,14 +305,22 @@ function renderNodeBody(
         return s;
       })
       .join("");
-    const step = bw / Math.max(1, langs.length);
+    const lCols = bw < 380 ? 2 : bw < 560 ? 3 : Math.max(1, langs.length);
+    const lStep = bw / lCols;
+    const shortLang = (nm: string) =>
+      bw < 380 && nm.length > 8 ? nm.replace("JavaScript", "JS").replace("TypeScript", "TS").slice(0, 9) : nm;
     const legend = node.showLegend
       ? langs
-          .map(
-            (l, i) =>
-              `<circle cx="${14 + i * step + 4}" cy="${by + node.barHeight + 17}" r="3.2" fill="${l.color}"/>` +
-              `<text x="${14 + i * step + 12}" y="${by + node.barHeight + 20.5}" fill="${esc(node.labelColor)}" font-family="${esc(node.fontFamily)}" font-size="10" font-weight="600">${esc(l.name)} ${l.percentage}%</text>`
-          )
+          .map((l, i) => {
+            const colIdx = i % lCols;
+            const rowIdx = Math.floor(i / lCols);
+            const lx = 14 + colIdx * lStep;
+            const ly = by + node.barHeight + 17 + rowIdx * 15;
+            return (
+              `<circle cx="${(lx + 4).toFixed(1)}" cy="${ly}" r="3.1" fill="${l.color}"/>` +
+              `<text x="${(lx + 11).toFixed(1)}" y="${ly + 3.5}" fill="${esc(node.labelColor)}" font-family="${esc(node.fontFamily)}" font-size="${bw < 380 ? 9.2 : 10}" font-weight="600">${esc(shortLang(l.name))} ${l.percentage}%</text>`
+            );
+          })
           .join("")
       : "";
     content =
