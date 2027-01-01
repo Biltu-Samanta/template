@@ -7,11 +7,9 @@ import type { OrderRecord, SkinRecord } from "@/types/skin";
 export function AdminDashboardClient({
   initialSkins,
   initialOrders,
-  isSignedIn,
 }: {
   initialSkins: SkinRecord[];
   initialOrders: OrderRecord[];
-  isSignedIn: boolean;
 }) {
   const [skins, setSkins] = useState(initialSkins);
   const [orders] = useState(initialOrders);
@@ -73,12 +71,6 @@ export function AdminDashboardClient({
           Design new skin
         </Link>
       </div>
-
-      {!isSignedIn && (
-        <p className="rounded-xl bg-accent px-4 py-3 text-sm text-accent-foreground">
-          You are viewing the public catalog. <Link href="/sign-in" className="font-semibold underline underline-offset-4">Sign in</Link> to save, publish, or delete skins.
-        </p>
-      )}
 
       <dl className="grid grid-cols-2 overflow-hidden rounded-2xl border border-border bg-card lg:grid-cols-4">
         {kpis.map((k) => (

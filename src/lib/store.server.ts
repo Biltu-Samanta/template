@@ -1,21 +1,97 @@
-import { createClient } from '@supabase/supabase-js';
-import { getRequest } from '@tanstack/react-start/server';
-import type { Database } from '@/integrations/supabase/types';
 import type { SkinRecord, OrderRecord } from '@/types/skin';
-export async function sessionClient(request?: Request) {
- const req=request ?? getRequest();
- const token=req.headers.get('authorization')?.replace(/^Bearer /,'');
- const key=process.env['SUPABASE_PUBLISHABLE_KEY']!;
- const client=createClient<Database>(process.env['SUPABASE_URL']!,key,{global:{headers:{apikey:key,...(token?{Authorization:`Bearer ${token}`}:{})},fetch:(input,init)=>{const headers=new Headers(init?.headers);headers.set('apikey',key);if(headers.get('Authorization')===`Bearer ${key}`)headers.delete('Authorization');return fetch(input,{...init,headers})}},auth:{persistSession:false,autoRefreshToken:false}});
- let userId:string|null=null;
- if(token){const {data,error}=await client.auth.getClaims(token);if(!error&&data?.claims.sub)userId=data.claims.sub;}
- let isAdmin=false;
- if(userId){const {data}=await client.rpc('has_role',{_user_id:userId,_role:'admin'});isAdmin=data===true;}
- return {client,userId,isAdmin};
+import { getSeedSkins } from './seed-skins';
+
+export interface DraftRecord {
+  name: string;
+  scene: Record<string, unknown>;
+  updatedAt: string;
 }
-export function skinFromRow(row: Database['public']['Tables']['skins']['Row']):SkinRecord {
- return {...row.document as unknown as SkinRecord,id:row.id,slug:row.slug,name:row.name,status:row.status as SkinRecord['status'],featured:row.featured,priceCents:row.price_cents,salesCount:row.sales_count,authorId:row.author_id??'studio',createdAt:row.created_at,updatedAt:row.updated_at};
+
+interface StudioStore {
+  skins: SkinRecord[];
+  orders: OrderRecord[];
+  drafts: Map<string, DraftRecord>;
 }
-export async function listSkins(all=false,request?:Request){const {client}=await sessionClient(request);let q=client.from('skins').select('*').order('created_at',{ascending:false}).order('id');if(!all)q=q.eq('status','published');const {data,error}=await q.limit(100);if(error)throw error;return (data??[]).map(skinFromRow);}
-export async function getSkin(identifier:string,request?:Request){const {client}=await sessionClient(request);const {data,error}=await client.from('skins').select('*').or(`id.eq.${identifier.replace(/[^\w-]/g,'')},slug.eq.${identifier.replace(/[^\w-]/g,'')}`).limit(1).maybeSingle();if(error)throw error;return data?skinFromRow(data):null;}
-export async function listOrders(request?:Request):Promise<OrderRecord[]>{const {client,userId}=await sessionClient(request);if(!userId)return [];const {data,error}=await client.from('orders').select('*').order('created_at',{ascending:false}).limit(100);if(error)throw error;return (data??[]).map(r=>({...r.document as unknown as OrderRecord,id:r.id,createdAt:r.created_at}));}
+
+const globalForStore = globalThis as typeof globalThis & { __gitskinStore?: StudioStore };
+
+function getStore(): StudioStore {
+  if (!globalForStore.__gitskinStore) {
+    globalForStore.__gitskinStore = {
+      skins: getSeedSkins().map((skin) => ({ ...skin })),
+      orders: [],
+      drafts: new Map(),
+    };
+  }
+  return globalForStore.__gitskinStore;
+}
+
+export async function listSkins(all = false): Promise<SkinRecord[]> {
+  const { skins } = getStore();
+  return all ? [...skins] : skins.filter((s) => s.status === 'published');
+}
+
+export async function getSkin(identifier: string): Promise<SkinRecord | null> {
+  const clean = identifier.trim();
+  const { skins } = getStore();
+  return skins.find((s) => s.id === clean || s.slug === clean) ?? null;
+}
+
+export async function saveSkin(skin: SkinRecord): Promise<SkinRecord> {
+  const store = getStore();
+  const idx = store.skins.findIndex((s) => s.id === skin.id);
+  if (idx >= 0) {
+    store.skins[idx] = skin;
+  } else {
+    store.skins.unshift(skin);
+  }
+  return skin;
+}
+
+export async function updateSkin(
+  id: string,
+  patch: Partial<Pick<SkinRecord, 'status' | 'featured'>>,
+): Promise<SkinRecord | null> {
+  const store = getStore();
+  const idx = store.skins.findIndex((s) => s.id === id);
+  if (idx < 0) return null;
+  const current = store.skins[idx]!;
+  const next: SkinRecord = {
+    ...current,
+    ...(patch.status !== undefined ? { status: patch.status } : {}),
+    ...(patch.featured !== undefined ? { featured: patch.featured } : {}),
+    updatedAt: new Date().toISOString(),
+  };
+  store.skins[idx] = next;
+  return next;
+}
+
+export async function deleteSkin(id: string): Promise<boolean> {
+  const store = getStore();
+  const before = store.skins.length;
+  store.skins = store.skins.filter((s) => s.id !== id);
+  return store.skins.length < before;
+}
+
+export async function listOrders(): Promise<OrderRecord[]> {
+  return [...getStore().orders];
+}
+
+export async function createOrder(order: OrderRecord): Promise<OrderRecord> {
+  const store = getStore();
+  store.orders.unshift(order);
+  const idx = store.skins.findIndex((s) => s.id === order.skinId);
+  if (idx >= 0) {
+    const skin = store.skins[idx]!;
+    store.skins[idx] = { ...skin, salesCount: (skin.salesCount || 0) + 1 };
+  }
+  return order;
+}
+
+export async function getDraft(id: string): Promise<DraftRecord | null> {
+  return getStore().drafts.get(id) ?? null;
+}
+
+export async function saveDraft(id: string, draft: DraftRecord): Promise<void> {
+  getStore().drafts.set(id, draft);
+}

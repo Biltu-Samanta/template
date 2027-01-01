@@ -447,26 +447,37 @@ export function ProEditor({
     return () => observer.disconnect();
   }, [fitZoom]);
 
-  const [draftReady,setDraftReady]=useState(false);
+  const [draftReady, setDraftReady] = useState(false);
   const draftKey = isNew ? "new" : initialSkin.slug;
+  const localDraftKey = `gitskin-draft:${draftKey}`;
   useEffect(() => {
-    let active = true;
-    studioFetch(`/api/drafts/${encodeURIComponent(draftKey)}`).then(async res => {
-      if (!res.ok) return;
-      const {draft} = await res.json();
-      if (active && draft?.scene?.version === 2) { setScene(draft.scene); if(draft.name) setSkinName(draft.name); }
-    }).catch(() => {}).finally(()=>{if(active)setDraftReady(true);});
-    return () => { active = false; };
-  }, [draftKey]);
+    try {
+      const raw = window.localStorage.getItem(localDraftKey);
+      if (raw) {
+        const draft = JSON.parse(raw) as { name?: string; scene?: SceneDocument };
+        if (draft?.scene?.version === 2) {
+          setScene(draft.scene);
+          if (draft.name) setSkinName(draft.name);
+        }
+      }
+    } catch {
+      // Ignore storage errors in restricted browser contexts.
+    } finally {
+      setDraftReady(true);
+    }
+  }, [localDraftKey]);
   useEffect(() => {
-    if(!draftReady)return;
+    if (!draftReady) return;
     const id = window.setTimeout(() => {
-      studioFetch(`/api/drafts/${encodeURIComponent(draftKey)}`, {method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({scene,name:skinName})})
-        .then(res => setSavedAt(res.ok ? "Saved" : res.status===401 ? "Sign in to save" : "Save failed"))
-        .catch(() => setSavedAt("Save failed"));
-    }, 900);
+      try {
+        window.localStorage.setItem(localDraftKey, JSON.stringify({ scene, name: skinName }));
+        setSavedAt("Saved locally");
+      } catch {
+        setSavedAt("Save failed");
+      }
+    }, 600);
     return () => window.clearTimeout(id);
-  }, [scene,skinName,draftKey,draftReady]);
+  }, [scene, skinName, localDraftKey, draftReady]);
 
   function applySimpleTheme(th: ThemeShuffle) {
     commit({

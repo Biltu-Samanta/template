@@ -12,8 +12,6 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as BuilderRouteImport } from './routes/builder'
-import { Route as SignInRouteImport } from './routes/sign-in'
-import { Route as SignUpRouteImport } from './routes/sign-up'
 import { Route as ApiSplatRouteImport } from './routes/api/$'
 import { Route as SkinsSlugRouteImport } from './routes/skins.$slug'
 
@@ -32,16 +30,6 @@ const BuilderRoute = BuilderRouteImport.update({
   path: '/builder',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SignInRoute = SignInRouteImport.update({
-  id: '/sign-in',
-  path: '/sign-in',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SignUpRoute = SignUpRouteImport.update({
-  id: '/sign-up',
-  path: '/sign-up',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiSplatRoute = ApiSplatRouteImport.update({
   id: '/api/$',
   path: '/api/$',
@@ -57,8 +45,6 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/builder': typeof BuilderRoute
-  '/sign-in': typeof SignInRoute
-  '/sign-up': typeof SignUpRoute
   '/api/$': typeof ApiSplatRoute
   '/skins/$slug': typeof SkinsSlugRoute
 }
@@ -66,8 +52,6 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/builder': typeof BuilderRoute
-  '/sign-in': typeof SignInRoute
-  '/sign-up': typeof SignUpRoute
   '/api/$': typeof ApiSplatRoute
   '/skins/$slug': typeof SkinsSlugRoute
 }
@@ -76,47 +60,21 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/builder': typeof BuilderRoute
-  '/sign-in': typeof SignInRoute
-  '/sign-up': typeof SignUpRoute
   '/api/$': typeof ApiSplatRoute
   '/skins/$slug': typeof SkinsSlugRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths:
-    | '/'
-    | '/admin'
-    | '/builder'
-    | '/sign-in'
-    | '/sign-up'
-    | '/api/$'
-    | '/skins/$slug'
+  fullPaths: '/' | '/admin' | '/builder' | '/api/$' | '/skins/$slug'
   fileRoutesByTo: FileRoutesByTo
-  to:
-    | '/'
-    | '/admin'
-    | '/builder'
-    | '/sign-in'
-    | '/sign-up'
-    | '/api/$'
-    | '/skins/$slug'
-  id:
-    | '__root__'
-    | '/'
-    | '/admin'
-    | '/builder'
-    | '/sign-in'
-    | '/sign-up'
-    | '/api/$'
-    | '/skins/$slug'
+  to: '/' | '/admin' | '/builder' | '/api/$' | '/skins/$slug'
+  id: '__root__' | '/' | '/admin' | '/builder' | '/api/$' | '/skins/$slug'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRoute
   BuilderRoute: typeof BuilderRoute
-  SignInRoute: typeof SignInRoute
-  SignUpRoute: typeof SignUpRoute
   ApiSplatRoute: typeof ApiSplatRoute
   SkinsSlugRoute: typeof SkinsSlugRoute
 }
@@ -144,20 +102,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BuilderRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/sign-in': {
-      id: '/sign-in'
-      path: '/sign-in'
-      fullPath: '/sign-in'
-      preLoaderRoute: typeof SignInRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/sign-up': {
-      id: '/sign-up'
-      path: '/sign-up'
-      fullPath: '/sign-up'
-      preLoaderRoute: typeof SignUpRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/$': {
       id: '/api/$'
       path: '/api/$'
@@ -179,8 +123,6 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRoute,
   BuilderRoute: BuilderRoute,
-  SignInRoute: SignInRoute,
-  SignUpRoute: SignUpRoute,
   ApiSplatRoute: ApiSplatRoute,
   SkinsSlugRoute: SkinsSlugRoute,
 }
