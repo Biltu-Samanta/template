@@ -11,20 +11,53 @@ import {
   AlignStartVertical,
   ChevronDown,
   ChevronRight,
+  ExternalLink,
   ImagePlus,
+  Shuffle,
   Sparkles,
   Trash2,
   Zap,
 } from "lucide-react";
 import {
+  COMPUTER_LANGUAGES,
+  COMPUTER_VARIANTS,
+  CONTRIBUTION_GAMES,
+  DIVIDER_VARIANTS,
   FONT_OPTIONS,
+  LANG_BAR_VARIANTS,
+  LINK_STYLES,
+  LOGO_MOTIONS,
+  LOGO_STYLES,
+  REPO_CARD_VARIANTS,
+  STAT_CARD_VARIANTS,
   type AnimationEasing,
   type AnimationPreset,
+  type ComputerLanguage,
+  type ComputerVariant,
+  type ContributionGame,
+  type DividerVariant,
   type FillSpec,
+  type LangBarVariant,
+  type LinkPlatform,
+  type LinkStyle,
+  type LogoMotion,
+  type LogoStyle,
+  type RepoCardVariant,
   type SceneCanvasConfig,
   type SceneNode,
+  type StatCardVariant,
 } from "@/types/scene";
-import { TECH_LOGOS } from "@/lib/tech-logos";
+import { fitImportedSize, importCustomImage, importCustomLogo } from "@/lib/image-import";
+import {
+  LINK_PLATFORMS,
+  defaultSizeForLinkStyle,
+  detectPlatformFromUrl,
+  getLinkPlatform,
+  renderLinkIconMarkup,
+  sanitizeLinkUrl,
+} from "@/lib/social-links";
+import { TECH_LOGOS, getTechLogo, renderTechLogoSvg } from "@/lib/tech-logos";
+import { FontPicker } from "./FontPicker";
 import {
   CANVAS_SIZES,
   GRADIENT_PRESETS,
@@ -33,6 +66,43 @@ import {
   TEXT_GRADIENT_PRESETS,
   gradientToCss,
 } from "./studio-tokens";
+
+function FontSelect({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (next: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const current = FONT_OPTIONS.find((f) => f.value === value);
+  return (
+    <div className="space-y-2">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="flex w-full items-center justify-between rounded-xl border border-border bg-card px-3 py-2 text-left text-xs text-foreground hover:border-primary/50 cursor-pointer"
+      >
+        <span style={{ fontFamily: value }} className="truncate font-semibold">
+          {current?.label ?? "Choose font"}
+        </span>
+        <span className="ml-2 shrink-0 text-[10px] font-mono text-muted-foreground">
+          {open ? "Hide" : `${FONT_OPTIONS.length} fonts`}
+        </span>
+      </button>
+      {open && (
+        <FontPicker
+          currentFont={value}
+          compact
+          onSelectFont={(next) => {
+            onChange(next);
+            setOpen(false);
+          }}
+        />
+      )}
+    </div>
+  );
+}
 
 interface Props {
   node: SceneNode | null;
@@ -226,20 +296,38 @@ export function ProInspector({
   onDeleteNode,
 }: Props) {
   const [showAdvancedAnim, setShowAdvancedAnim] = useState(false);
+  const [uploadError, setUploadError] = useState("");
 
-  function uploadPhoto(file: File | undefined) {
+  async function uploadPhoto(file: File | undefined) {
     if (!file || !node || node.type !== "image") return;
-    if (file.size > 400_000) {
-      alert("Please choose an image under 400 KB.");
-      return;
+    setUploadError("");
+    try {
+      const res = await importCustomImage(file);
+      const fit = fitImportedSize(res.width, res.height, Math.max(node.width, 320), Math.max(node.height, 220));
+      onUpdateNode({
+        sourceMode: "custom_data",
+        customDataUri: res.dataUri,
+        objectFit: res.isGif ? "contain" : node.objectFit,
+        altText: res.name,
+        ...(node.sourceMode !== "custom_data" ? fit : {}),
+      } as Partial<SceneNode>);
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : "Could not import image.");
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        onUpdateNode({ sourceMode: "custom_data", customDataUri: reader.result } as Partial<SceneNode>);
-      }
-    };
-    reader.readAsDataURL(file);
+  }
+
+  async function uploadBadgeLogo(file: File | undefined) {
+    if (!file || !node || node.type !== "tech_badge") return;
+    setUploadError("");
+    try {
+      const res = await importCustomLogo(file);
+      onUpdateNode({
+        customIconDataUri: res.dataUri,
+        label: node.label || res.name,
+      } as Partial<SceneNode>);
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : "Could not import logo.");
+    }
   }
 
   // When nothing is selected: Clean Canvas & Theme Studio!
@@ -435,15 +523,10 @@ export function ProInspector({
                 </Section>
 
                 <Section title="Font & Size">
-                  <select
+                  <FontSelect
                     value={node.fontFamily}
-                    onChange={(e) => onUpdateNode({ fontFamily: e.target.value } as Partial<SceneNode>)}
-                    className="w-full rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground outline-hidden"
-                  >
-                    {FONT_OPTIONS.map((f) => (
-                      <option key={f.label} value={f.value}>{f.label}</option>
-                    ))}
-                  </select>
+                    onChange={(fontFamily) => onUpdateNode({ fontFamily } as Partial<SceneNode>)}
+                  />
                   <div className="grid grid-cols-2 gap-3 pt-1">
                     <div>
                       <div className="flex justify-between text-[11px] text-muted-foreground">
@@ -509,6 +592,12 @@ export function ProInspector({
                   </div>
                   <input type="range" min={1.2} max={8} step={0.2} value={node.cycleSeconds} onChange={(e) => onUpdateNode({ cycleSeconds: Number(e.target.value) } as Partial<SceneNode>)} className="w-full accent-primary" />
                 </Section>
+                <Section title="Font">
+                  <FontSelect
+                    value={node.fontFamily}
+                    onChange={(fontFamily) => onUpdateNode({ fontFamily } as Partial<SceneNode>)}
+                  />
+                </Section>
                 <Section title="Text Color">
                   <SwatchRow value={node.textColor} onChange={(textColor) => onUpdateNode({ textColor } as Partial<SceneNode>)} />
                 </Section>
@@ -518,13 +607,23 @@ export function ProInspector({
             {/* IMAGE */}
             {node.type === "image" && (
               <>
-                <Section title="Photo Source">
+                <Section title="Image / GIF Source">
                   <label className="flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border border-dashed border-primary/45 bg-primary/[0.06] py-5 text-xs font-semibold text-primary hover:bg-primary/15 transition">
                     <ImagePlus className="h-5 w-5" />
-                    Upload Custom Image
-                    <span className="text-[10px] font-normal text-muted-foreground">PNG, JPG, WebP (max 400 KB)</span>
-                    <input type="file" accept="image/*" className="hidden" onChange={(e) => uploadPhoto(e.target.files?.[0])} />
+                    Import Custom Image / GIF
+                    <span className="text-[10px] font-normal text-muted-foreground">PNG, JPG, WebP, GIF, SVG</span>
+                    <input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" className="hidden" onChange={(e) => uploadPhoto(e.target.files?.[0])} />
                   </label>
+                  {uploadError && (
+                    <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive">
+                      {uploadError}
+                    </p>
+                  )}
+                  {node.sourceMode === "custom_data" && node.customDataUri?.startsWith("data:image/gif") && (
+                    <div className="rounded-lg border border-primary/30 bg-primary/10 px-2.5 py-1 text-[10px] font-mono text-primary">
+                      Animated GIF embedded self-contained
+                    </div>
+                  )}
                   <div className="grid grid-cols-2 gap-1.5">
                     <button
                       onClick={() => onUpdateNode({ sourceMode: "github_avatar", customDataUri: null } as Partial<SceneNode>)}
@@ -560,6 +659,162 @@ export function ProInspector({
                     <span>Corner Reticles</span>
                     <input type="checkbox" checked={node.showReticles} onChange={(e) => onUpdateNode({ showReticles: e.target.checked } as Partial<SceneNode>)} className="h-4 w-4 accent-primary" />
                   </label>
+                </Section>
+              </>
+            )}
+
+            {/* CUSTOM LINK */}
+            {node.type === "link" && (
+              <>
+                <Section title="Destination URL">
+                  <div className="flex gap-1.5">
+                    <input
+                      aria-label="Link URL"
+                      value={node.url}
+                      onChange={(e) => onUpdateNode({ url: e.target.value } as Partial<SceneNode>)}
+                      placeholder={getLinkPlatform(node.platform).placeholder}
+                      className="min-w-0 flex-1 rounded-xl border border-border bg-card px-2.5 py-2 font-mono text-[11px] text-foreground outline-hidden focus:border-primary"
+                    />
+                    {sanitizeLinkUrl(node.url) && (
+                      <a
+                        href={sanitizeLinkUrl(node.url)!}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="Test link"
+                        className="flex shrink-0 items-center justify-center rounded-xl border border-primary/40 bg-primary/15 px-2.5 text-primary hover:bg-primary/25"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </a>
+                    )}
+                  </div>
+                  {!sanitizeLinkUrl(node.url) && node.url.trim() && (
+                    <p className="text-[10.5px] text-destructive">
+                      Enter a valid http(s) URL or email address.
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const detected = detectPlatformFromUrl(node.url);
+                      const meta = getLinkPlatform(detected);
+                      onUpdateNode({
+                        platform: detected,
+                        iconColor: meta.brandColor,
+                        borderColor: meta.brandColor,
+                      } as Partial<SceneNode>);
+                    }}
+                    className="w-full rounded-lg border border-border bg-muted py-1.5 text-[10.5px] font-semibold text-foreground hover:border-primary/50 cursor-pointer"
+                  >
+                    Auto-detect Platform from URL
+                  </button>
+                  <p className="text-[10px] leading-snug text-muted-foreground">
+                    Clickable inside standalone SVGs and automatically exported as clickable badges in <code className="font-mono">README.md</code>.
+                  </p>
+                </Section>
+
+                <Section title="Label & Style">
+                  <input
+                    aria-label="Link label"
+                    value={node.label}
+                    onChange={(e) => onUpdateNode({ label: e.target.value, name: `${e.target.value || "Link"} Link` } as Partial<SceneNode>)}
+                    className="w-full rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground outline-hidden focus:border-primary"
+                    placeholder="Display label (e.g. Portfolio)"
+                  />
+                  <input
+                    aria-label="Link handle or subtitle"
+                    value={node.subtitle ?? ""}
+                    onChange={(e) => onUpdateNode({ subtitle: e.target.value } as Partial<SceneNode>)}
+                    className="w-full rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground outline-hidden focus:border-primary"
+                    placeholder="@handle or subtitle (optional)"
+                  />
+                  <div className="grid grid-cols-5 gap-1">
+                    {LINK_STYLES.map((st) => (
+                      <button
+                        key={st.id}
+                        title={st.hint}
+                        onClick={() => {
+                          const sz = defaultSizeForLinkStyle(st.id, node.label, Boolean(node.subtitle));
+                          onUpdateNode({
+                            linkStyle: st.id as LinkStyle,
+                            width: sz.width,
+                            height: sz.height,
+                            borderRadius: st.id === "card" || st.id === "icon_only" ? 12 : 99,
+                            showArrow: st.id !== "icon_only",
+                            showSubtitle: st.id === "card" ? true : node.showSubtitle,
+                          } as Partial<SceneNode>);
+                        }}
+                        className={`rounded-lg border py-1.5 text-[10px] font-semibold cursor-pointer ${
+                          node.linkStyle === st.id
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-border bg-card text-foreground"
+                        }`}
+                      >
+                        {st.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-3 pt-1 text-xs text-foreground">
+                    <label className="flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={node.showArrow}
+                        onChange={(e) => onUpdateNode({ showArrow: e.target.checked } as Partial<SceneNode>)}
+                        className="h-3.5 w-3.5 accent-primary"
+                      />
+                      Arrow ↗
+                    </label>
+                    <label className="flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={node.showSubtitle}
+                        onChange={(e) => onUpdateNode({ showSubtitle: e.target.checked } as Partial<SceneNode>)}
+                        className="h-3.5 w-3.5 accent-primary"
+                      />
+                      Subtitle
+                    </label>
+                  </div>
+                  <FontSelect
+                    value={node.fontFamily}
+                    onChange={(fontFamily) => onUpdateNode({ fontFamily } as Partial<SceneNode>)}
+                  />
+                </Section>
+
+                <Section title={`Platform Icon (${LINK_PLATFORMS.length})`}>
+                  <div className="grid max-h-48 grid-cols-6 gap-1.5 overflow-y-auto pr-1">
+                    {LINK_PLATFORMS.map((pl) => (
+                      <button
+                        key={pl.id}
+                        title={pl.label}
+                        onClick={() =>
+                          onUpdateNode({
+                            platform: pl.id as LinkPlatform,
+                            iconColor: pl.brandColor,
+                            borderColor: pl.brandColor,
+                          } as Partial<SceneNode>)
+                        }
+                        className={`flex h-9 items-center justify-center rounded-lg border bg-[#0d1117] cursor-pointer transition ${
+                          node.platform === pl.id ? "border-primary ring-1 ring-primary" : "border-border hover:border-primary/50"
+                        }`}
+                      >
+                        <svg
+                          width="15"
+                          height="15"
+                          viewBox="0 0 24 24"
+                          dangerouslySetInnerHTML={{ __html: renderLinkIconMarkup(pl, pl.brandColor) }}
+                        />
+                      </button>
+                    ))}
+                  </div>
+                  <SwatchRow
+                    value={node.iconColor}
+                    onChange={(iconColor) => onUpdateNode({ iconColor } as Partial<SceneNode>)}
+                    label="Accent / Icon Color"
+                  />
+                  <SwatchRow
+                    value={node.textColor}
+                    onChange={(textColor) => onUpdateNode({ textColor } as Partial<SceneNode>)}
+                    label="Label Color"
+                  />
                 </Section>
               </>
             )}
@@ -603,29 +858,136 @@ export function ProInspector({
                     className="w-full rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground outline-hidden"
                     placeholder="Label text"
                   />
+                  <FontSelect
+                    value={node.fontFamily}
+                    onChange={(fontFamily) => onUpdateNode({ fontFamily } as Partial<SceneNode>)}
+                  />
                 </Section>
-                <Section title="Swap Logo Icon">
-                  <div className="grid grid-cols-6 gap-1.5">
-                    {TECH_LOGOS.map((lg) => (
+
+                <Section title="Logo Quality & Style">
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {LOGO_STYLES.map((st) => (
                       <button
-                        key={lg.id}
-                        title={lg.label}
-                        onClick={() =>
-                          onUpdateNode({
-                            techId: lg.id,
-                            label: lg.label,
-                            iconColor: lg.defaultColor,
-                          } as Partial<SceneNode>)
-                        }
-                        className={`flex h-9 items-center justify-center rounded-lg border cursor-pointer transition ${
-                          node.techId === lg.id
-                            ? "border-primary bg-primary/15"
-                            : "border-border bg-card hover:border-border"
+                        key={st.id}
+                        onClick={() => onUpdateNode({ logoStyle: st.id } as Partial<SceneNode>)}
+                        title={st.hint}
+                        className={`rounded-lg border py-1.5 text-[10.5px] font-semibold cursor-pointer ${
+                          (node.logoStyle ?? "brand") === st.id
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-border bg-card text-foreground"
                         }`}
                       >
-                        <svg width="16" height="16" viewBox="0 0 24 24" dangerouslySetInnerHTML={{ __html: lg.paths(lg.defaultColor) }} />
+                        {st.label}
                       </button>
                     ))}
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 pt-1">
+                    <div>
+                      <div className="flex justify-between text-[11px] text-muted-foreground"><span>Icon Size</span><span className="font-mono">{node.iconSize}px</span></div>
+                      <input type="range" min={12} max={44} value={node.iconSize} onChange={(e) => onUpdateNode({ iconSize: Number(e.target.value) } as Partial<SceneNode>)} className="w-full accent-primary" />
+                    </div>
+                    <div>
+                      <div className="flex justify-between text-[11px] text-muted-foreground"><span>Gap</span><span className="font-mono">{node.gap}px</span></div>
+                      <input type="range" min={2} max={24} value={node.gap} onChange={(e) => onUpdateNode({ gap: Number(e.target.value) } as Partial<SceneNode>)} className="w-full accent-primary" />
+                    </div>
+                  </div>
+                  <SwatchRow
+                    value={node.iconColor}
+                    onChange={(iconColor) => onUpdateNode({ iconColor } as Partial<SceneNode>)}
+                    label="Mono / Outline Color"
+                  />
+                  <button
+                    onClick={() => {
+                      const lg = getTechLogo(node.techId);
+                      onUpdateNode({ iconColor: lg.defaultColor, logoStyle: "brand" } as Partial<SceneNode>);
+                    }}
+                    className="w-full rounded-lg border border-border bg-muted py-1.5 text-[10.5px] font-semibold text-foreground hover:border-primary/50 cursor-pointer"
+                  >
+                    Use Official Brand Color
+                  </button>
+                </Section>
+
+                <Section title="Static / Animated Logo">
+                  <div className="grid grid-cols-4 gap-1">
+                    {LOGO_MOTIONS.map((m) => (
+                      <button
+                        key={m.id}
+                        onClick={() => onUpdateNode({ logoMotion: m.id } as Partial<SceneNode>)}
+                        className={`rounded-lg border py-1.5 text-[10px] font-semibold cursor-pointer ${
+                          (node.logoMotion ?? "static") === m.id
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-border bg-card text-foreground"
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+                </Section>
+
+                <Section title="Custom Third-Party Logo / GIF">
+                  <label className="flex cursor-pointer flex-col items-center gap-1 rounded-xl border border-dashed border-primary/45 bg-primary/[0.06] py-3.5 text-xs font-semibold text-primary hover:bg-primary/15 transition">
+                    <ImagePlus className="h-4 w-4" />
+                    Import Custom Logo (Any Format)
+                    <span className="text-[9.5px] font-normal text-muted-foreground">PNG, SVG, GIF, WebP, JPG, ICO, BMP</span>
+                    <input
+                      type="file"
+                      accept="image/*,.png,.jpg,.jpeg,.webp,.gif,.svg,.ico,.avif,.bmp,.tif,.tiff"
+                      className="hidden"
+                      onChange={(e) => {
+                        void uploadBadgeLogo(e.target.files?.[0]);
+                        e.currentTarget.value = "";
+                      }}
+                    />
+                  </label>
+                  {uploadError && <p className="text-[10.5px] text-destructive">{uploadError}</p>}
+                  {node.customIconDataUri && (
+                    <button
+                      onClick={() => onUpdateNode({ customIconDataUri: null } as Partial<SceneNode>)}
+                      className="w-full rounded-lg border border-border bg-card py-1.5 text-[11px] font-semibold text-foreground hover:border-destructive/50 cursor-pointer"
+                    >
+                      Revert to Official Logo
+                    </button>
+                  )}
+                </Section>
+
+                <Section title={`Swap Official Logo (${TECH_LOGOS.length})`}>
+                  <div className="grid max-h-56 grid-cols-6 gap-1.5 overflow-y-auto pr-1">
+                    {TECH_LOGOS.map((lg) => {
+                      const prev = renderTechLogoSvg(lg, {
+                        style: node.logoStyle ?? "brand",
+                        color: lg.defaultColor,
+                        uid: `ins-${lg.id}-${node.logoStyle ?? "brand"}`,
+                      });
+                      return (
+                        <button
+                          key={lg.id}
+                          title={lg.label}
+                          onClick={() =>
+                            onUpdateNode({
+                              techId: lg.id,
+                              label: lg.label,
+                              iconColor: lg.defaultColor,
+                              customIconDataUri: null,
+                            } as Partial<SceneNode>)
+                          }
+                          className={`flex h-9 items-center justify-center rounded-lg border cursor-pointer transition bg-[#0d1117] ${
+                            node.techId === lg.id && !node.customIconDataUri
+                              ? "border-primary ring-1 ring-primary"
+                              : "border-border hover:border-primary/50"
+                          }`}
+                        >
+                          <svg
+                            width="16"
+                            height="16"
+                            viewBox="-3 -3 30 30"
+                            dangerouslySetInnerHTML={{
+                              __html: `${prev.defs ? `<defs>${prev.defs}</defs>` : ""}<g${prev.filterAttr}>${prev.markup}</g>`,
+                            }}
+                          />
+                        </button>
+                      );
+                    })}
                   </div>
                 </Section>
                 <Section title="Badge Fill">
@@ -637,6 +999,30 @@ export function ProInspector({
             {/* STAT / REPO / SHAPE / DIVIDER / CITY / SNAKE */}
             {node.type === "stat_card" && (
               <>
+                <Section title="Card Style Variant">
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {STAT_CARD_VARIANTS.map((v) => (
+                      <button
+                        key={v.id}
+                        title={v.hint}
+                        onClick={() =>
+                          onUpdateNode({
+                            variant: v.id as StatCardVariant,
+                            ...(v.id === "pill_badge" ? { height: 64, width: Math.max(node.width, 224) } : {}),
+                            ...(v.id === "gauge" ? { width: Math.max(node.width, 212), height: Math.max(node.height, 92) } : {}),
+                          } as Partial<SceneNode>)
+                        }
+                        className={`rounded-lg border px-2 py-1.5 text-[10.5px] font-semibold cursor-pointer ${
+                          (node.variant ?? "classic") === v.id
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-border bg-card text-foreground"
+                        }`}
+                      >
+                        {v.label}
+                      </button>
+                    ))}
+                  </div>
+                </Section>
                 <Section title="Live GitHub Metric">
                   <select value={node.metric} onChange={(e) => onUpdateNode({ metric: e.target.value } as Partial<SceneNode>)} className="w-full rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground">
                     {["contributions", "public_repos", "own_repos", "best_streak", "current_streak", "stars", "forks", "followers", "active_days"].map((m) => (
@@ -646,14 +1032,72 @@ export function ProInspector({
                   <input value={node.label} onChange={(e) => onUpdateNode({ label: e.target.value } as Partial<SceneNode>)} className="w-full rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground" placeholder="Label" />
                   <input value={node.sublabel} onChange={(e) => onUpdateNode({ sublabel: e.target.value } as Partial<SceneNode>)} className="w-full rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground" placeholder="Sublabel" />
                 </Section>
-                <Section title="Accent Color">
+                <Section title="Accent Color & Font">
                   <SwatchRow value={node.accentColor} onChange={(accentColor) => onUpdateNode({ accentColor } as Partial<SceneNode>)} />
+                  <FontSelect value={node.fontFamily} onChange={(fontFamily) => onUpdateNode({ fontFamily } as Partial<SceneNode>)} />
+                </Section>
+              </>
+            )}
+
+            {node.type === "lang_bar" && (
+              <>
+                <Section title="Chart Style Variant">
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {LANG_BAR_VARIANTS.map((v) => (
+                      <button
+                        key={v.id}
+                        title={v.hint}
+                        onClick={() =>
+                          onUpdateNode({
+                            variant: v.id as LangBarVariant,
+                            ...(v.id === "donut" || v.id === "bars_list" || v.id === "vertical_cols" || v.id === "radar"
+                              ? { height: Math.max(node.height, 130) }
+                              : {}),
+                            ...(v.id === "pills" ? { height: Math.max(node.height, 108) } : {}),
+                          } as Partial<SceneNode>)
+                        }
+                        className={`rounded-lg border px-2 py-1.5 text-[10.5px] font-semibold cursor-pointer ${
+                          (node.variant ?? "bar") === v.id
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-border bg-card text-foreground"
+                        }`}
+                      >
+                        {v.label}
+                      </button>
+                    ))}
+                  </div>
+                </Section>
+                <Section title="Language Chart Options">
+                  <input value={node.title} onChange={(e) => onUpdateNode({ title: e.target.value } as Partial<SceneNode>)} className="w-full rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground" placeholder="Section title" />
+                  <label className="flex items-center justify-between text-xs text-foreground cursor-pointer">
+                    <span>Show Legend</span>
+                    <input type="checkbox" checked={node.showLegend} onChange={(e) => onUpdateNode({ showLegend: e.target.checked } as Partial<SceneNode>)} className="h-4 w-4 accent-primary" />
+                  </label>
+                  <FontSelect value={node.fontFamily} onChange={(fontFamily) => onUpdateNode({ fontFamily } as Partial<SceneNode>)} />
                 </Section>
               </>
             )}
 
             {node.type === "repo_card" && (
               <>
+                <Section title="Card Style Variant">
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {REPO_CARD_VARIANTS.map((v) => (
+                      <button
+                        key={v.id}
+                        title={v.hint}
+                        onClick={() => onUpdateNode({ variant: v.id as RepoCardVariant } as Partial<SceneNode>)}
+                        className={`rounded-lg border px-2 py-1.5 text-[10.5px] font-semibold cursor-pointer ${
+                          (node.variant ?? "classic") === v.id
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-border bg-card text-foreground"
+                        }`}
+                      >
+                        {v.label}
+                      </button>
+                    ))}
+                  </div>
+                </Section>
                 <Section title="Repository Slot">
                   <div className="grid grid-cols-4 gap-1.5">
                     {[0, 1, 2, 3].map((i) => (
@@ -671,22 +1115,37 @@ export function ProInspector({
                     <input type="checkbox" checked={node.showSprite} onChange={(e) => onUpdateNode({ showSprite: e.target.checked } as Partial<SceneNode>)} className="h-4 w-4 accent-primary" />
                   </label>
                 </Section>
-                <Section title="Accent Color">
+                <Section title="Accent Color & Font">
                   <SwatchRow value={node.accentColor} onChange={(accentColor) => onUpdateNode({ accentColor } as Partial<SceneNode>)} />
+                  <FontSelect value={node.fontFamily} onChange={(fontFamily) => onUpdateNode({ fontFamily } as Partial<SceneNode>)} />
                 </Section>
               </>
             )}
 
             {node.type === "divider" && (
-              <Section title="Trace Style & Speed">
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(["pcb", "straight", "dashed"] as const).map((v) => (
-                    <button key={v} onClick={() => onUpdateNode({ variant: v } as Partial<SceneNode>)} className={`rounded-lg border py-1.5 text-xs uppercase font-mono cursor-pointer ${node.variant === v ? "border-primary bg-primary/15 text-primary" : "border-border bg-card text-foreground"}`}>
-                      {v}
+              <Section title={`PCB & Line Style (${DIVIDER_VARIANTS.length})`}>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {DIVIDER_VARIANTS.map((v) => (
+                    <button
+                      key={v.id}
+                      title={v.hint}
+                      onClick={() => onUpdateNode({ variant: v.id as DividerVariant } as Partial<SceneNode>)}
+                      className={`rounded-lg border px-2 py-1.5 text-[10.5px] font-semibold cursor-pointer ${
+                        node.variant === v.id
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border bg-card text-foreground"
+                      }`}
+                    >
+                      {v.label}
                     </button>
                   ))}
                 </div>
-                <SwatchRow value={node.strokeColor} onChange={(strokeColor) => onUpdateNode({ strokeColor } as Partial<SceneNode>)} label="Trace Color" />
+                <SwatchRow value={node.strokeColor} onChange={(strokeColor) => onUpdateNode({ strokeColor } as Partial<SceneNode>)} label="Primary Trace" />
+                <SwatchRow value={node.secondaryColor} onChange={(secondaryColor) => onUpdateNode({ secondaryColor } as Partial<SceneNode>)} label="Secondary Trace" />
+                <label className="flex items-center justify-between text-xs text-foreground cursor-pointer">
+                  <span>Animated Packets</span>
+                  <input type="checkbox" checked={node.showPackets} onChange={(e) => onUpdateNode({ showPackets: e.target.checked } as Partial<SceneNode>)} className="h-4 w-4 accent-primary" />
+                </label>
                 <div className="flex justify-between text-[11px] text-muted-foreground">
                   <span>Pulse Speed</span><span className="font-mono text-foreground">{node.packetSpeed}s</span>
                 </div>
@@ -695,30 +1154,178 @@ export function ProInspector({
             )}
 
             {(node.type === "city" || node.type === "snake") && (
-              <Section title={node.type === "city" ? "Skyline Colors" : "Snake Colors & Speed"}>
-                <SwatchRow
-                  value={node.type === "city" ? node.accentPrimary : node.snakeColor}
-                  onChange={(col) =>
-                    onUpdateNode(
-                      node.type === "city"
-                        ? ({ accentPrimary: col } as Partial<SceneNode>)
-                        : ({ snakeColor: col } as Partial<SceneNode>)
-                    )
-                  }
-                  label="Primary Color"
-                />
+              <>
                 {node.type === "snake" && (
-                  <>
-                    <div className="flex justify-between text-[11px] text-muted-foreground pt-1">
-                      <span>Sweep Speed</span><span className="font-mono text-primary">{node.sweepSeconds}s</span>
+                  <Section title="Contribution Game">
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {CONTRIBUTION_GAMES.map((g) => {
+                        const active = (node.game ?? "snake") === g.id;
+                        return (
+                          <button
+                            key={g.id}
+                            onClick={() =>
+                              onUpdateNode({
+                                game: g.id,
+                                title: g.defaultTitle,
+                                name: g.label,
+                              } as Partial<SceneNode>)
+                            }
+                            className={`rounded-lg border px-2 py-2 text-[11px] font-semibold cursor-pointer transition ${
+                              active
+                                ? "border-primary bg-primary text-primary-foreground"
+                                : "border-border bg-card text-foreground hover:border-primary/50"
+                            }`}
+                          >
+                            {g.label}
+                          </button>
+                        );
+                      })}
                     </div>
-                    <input type="range" min={6} max={42} value={node.sweepSeconds} onChange={(e) => onUpdateNode({ sweepSeconds: Number(e.target.value) } as Partial<SceneNode>)} className="w-full accent-primary" />
-                  </>
+                    <input
+                      value={node.title}
+                      onChange={(e) => onUpdateNode({ title: e.target.value } as Partial<SceneNode>)}
+                      className="w-full rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground"
+                      placeholder="Game header title"
+                    />
+                  </Section>
                 )}
-              </Section>
+                <Section title={node.type === "city" ? "Skyline Colors & Font" : "Game Colors, Speed & Font"}>
+                  <SwatchRow
+                    value={node.type === "city" ? node.accentPrimary : node.snakeColor}
+                    onChange={(col) =>
+                      onUpdateNode(
+                        node.type === "city"
+                          ? ({ accentPrimary: col } as Partial<SceneNode>)
+                          : ({ snakeColor: col } as Partial<SceneNode>)
+                      )
+                    }
+                    label="Primary Color"
+                  />
+                  <SwatchRow
+                    value={node.accentSecondary}
+                    onChange={(accentSecondary) => onUpdateNode({ accentSecondary } as Partial<SceneNode>)}
+                    label="Secondary Color"
+                  />
+                  <FontSelect
+                    value={node.fontFamily}
+                    onChange={(fontFamily) => onUpdateNode({ fontFamily } as Partial<SceneNode>)}
+                  />
+                  {node.type === "snake" && (
+                    <>
+                      <div className="flex justify-between text-[11px] text-muted-foreground pt-1">
+                        <span>Game Speed</span><span className="font-mono text-primary">{node.sweepSeconds}s</span>
+                      </div>
+                      <input type="range" min={6} max={42} value={node.sweepSeconds} onChange={(e) => onUpdateNode({ sweepSeconds: Number(e.target.value) } as Partial<SceneNode>)} className="w-full accent-primary" />
+                    </>
+                  )}
+                </Section>
+              </>
             )}
 
-            {(node.type === "shape" || node.type === "stat_card" || node.type === "repo_card" || node.type === "lang_bar") && (
+            {node.type === "pond" && (
+              <>
+                <Section title="Koi Pond Settings">
+                  <input
+                    value={node.title}
+                    onChange={(e) => onUpdateNode({ title: e.target.value } as Partial<SceneNode>)}
+                    className="w-full rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground"
+                    placeholder="Pond header title"
+                  />
+                  <FontSelect
+                    value={node.fontFamily}
+                    onChange={(fontFamily) => onUpdateNode({ fontFamily } as Partial<SceneNode>)}
+                  />
+                  <div className="flex justify-between text-[11px] text-muted-foreground pt-1">
+                    <span>Swim Pace</span><span className="font-mono text-primary">{node.speedSeconds}s</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={8}
+                    max={36}
+                    value={node.speedSeconds}
+                    onChange={(e) => onUpdateNode({ speedSeconds: Number(e.target.value) } as Partial<SceneNode>)}
+                    className="w-full accent-primary"
+                  />
+                </Section>
+                <Section title="Water & Koi Colors">
+                  <SwatchRow value={node.waterColor} onChange={(waterColor) => onUpdateNode({ waterColor } as Partial<SceneNode>)} label="Shallow Water" />
+                  <SwatchRow value={node.deepColor} onChange={(deepColor) => onUpdateNode({ deepColor } as Partial<SceneNode>)} label="Deep Water" />
+                  <SwatchRow value={node.fishPrimary} onChange={(fishPrimary) => onUpdateNode({ fishPrimary } as Partial<SceneNode>)} label="Small / Mid Fish" />
+                  <SwatchRow value={node.fishSecondary} onChange={(fishSecondary) => onUpdateNode({ fishSecondary } as Partial<SceneNode>)} label="Large Fish" />
+                  <SwatchRow value={node.fishTertiary} onChange={(fishTertiary) => onUpdateNode({ fishTertiary } as Partial<SceneNode>)} label="Giant Koi Accent" />
+                </Section>
+              </>
+            )}
+
+            {node.type === "computer" && (
+              <>
+                <Section title="Computer Rig">
+                  <div className="grid grid-cols-1 gap-1.5">
+                    {COMPUTER_VARIANTS.map((v) => (
+                      <button
+                        key={v.id}
+                        onClick={() => onUpdateNode({ variant: v.id, name: v.label } as Partial<SceneNode>)}
+                        className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left cursor-pointer transition ${
+                          node.variant === v.id
+                            ? "border-primary bg-primary/15 text-primary"
+                            : "border-border bg-card text-foreground hover:border-primary/50"
+                        }`}
+                      >
+                        <span className="text-xs font-semibold">{v.label}</span>
+                        <span className="text-[10px] text-muted-foreground">{v.subtitle}</span>
+                      </button>
+                    ))}
+                  </div>
+                </Section>
+                <Section title="Running Code Stream">
+                  <div className="flex flex-wrap gap-1.5">
+                    {COMPUTER_LANGUAGES.map((l) => (
+                      <button
+                        key={l.id}
+                        onClick={() => onUpdateNode({ language: l.id } as Partial<SceneNode>)}
+                        className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer ${
+                          node.language === l.id
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-border bg-card text-foreground"
+                        }`}
+                      >
+                        {l.label}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    onClick={() =>
+                      onUpdateNode({ seed: Math.floor(Math.random() * 999999) + 1 } as Partial<SceneNode>)
+                    }
+                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-primary/40 bg-primary/15 py-2 text-xs font-bold text-primary hover:bg-primary/25 cursor-pointer"
+                  >
+                    <Shuffle className="h-3.5 w-3.5" />
+                    Randomize Code
+                  </button>
+                  <input
+                    value={node.title}
+                    onChange={(e) => onUpdateNode({ title: e.target.value } as Partial<SceneNode>)}
+                    className="w-full rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground"
+                    placeholder="Terminal title"
+                  />
+                  <FontSelect
+                    value={node.fontFamily}
+                    onChange={(fontFamily) => onUpdateNode({ fontFamily } as Partial<SceneNode>)}
+                  />
+                  <div className="flex justify-between text-[11px] text-muted-foreground pt-1">
+                    <span>Scroll Speed</span><span className="font-mono text-primary">{node.speedSeconds}s</span>
+                  </div>
+                  <input type="range" min={3} max={24} value={node.speedSeconds} onChange={(e) => onUpdateNode({ speedSeconds: Number(e.target.value) } as Partial<SceneNode>)} className="w-full accent-primary" />
+                </Section>
+                <Section title="Computer Colors">
+                  <SwatchRow value={node.primaryColor} onChange={(primaryColor) => onUpdateNode({ primaryColor } as Partial<SceneNode>)} label="Primary Code" />
+                  <SwatchRow value={node.secondaryColor} onChange={(secondaryColor) => onUpdateNode({ secondaryColor } as Partial<SceneNode>)} label="Secondary Accent" />
+                  <SwatchRow value={node.screenColor} onChange={(screenColor) => onUpdateNode({ screenColor } as Partial<SceneNode>)} label="Screen BG" />
+                </Section>
+              </>
+            )}
+
+            {(node.type === "shape" || node.type === "stat_card" || node.type === "repo_card" || node.type === "lang_bar" || node.type === "link") && (
               <Section title="Fill / Gradient">
                 <GradientPicker fill={node.fill} onChange={(fill) => onUpdateNode({ fill })} />
               </Section>

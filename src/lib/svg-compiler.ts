@@ -1,4 +1,7 @@
 import { renderContributionCity } from "./contribution-city";
+import { renderContributionPond } from "./contribution-pond";
+import { renderContributionGame } from "./contribution-games";
+import { compileReadmeLinkBadges, sanitizeLinkUrl } from "./social-links";
 import type {
   CanvasBlock,
   GitHubProfileData,
@@ -162,6 +165,8 @@ export function blockIntrinsicHeight(block: CanvasBlock): number {
       return 210;
     case "city":
       return 350;
+    case "pond":
+      return 290;
     case "snake":
       return 184;
     case "custom_text":
@@ -305,9 +310,13 @@ export function renderBlockInner(
         const st = l.primary ? p.accentPrimary : p.border;
         const tx = l.primary ? (mode === "dark" ? "#031510" : "#ffffff") : p.textPrimary;
         const dot = l.primary ? tx : p.accentPrimary;
-        const out = `<rect x="${cx.toFixed(1)}" y="5" width="${pw}" height="34" rx="9" fill="${bg}" stroke="${st}" stroke-width="1.1"/>` +
+        const pill = `<rect x="${cx.toFixed(1)}" y="5" width="${pw}" height="34" rx="9" fill="${bg}" stroke="${st}" stroke-width="1.1"/>` +
           `<rect x="${(cx + 14).toFixed(1)}" y="18" width="7" height="7" rx="2" fill="${dot}"/>` +
           `<text x="${(cx + 28).toFixed(1)}" y="26" fill="${tx}" font-family="${fMono}" font-size="11.2" font-weight="700">${esc(trunc(l.label, 18))}</text>`;
+        const safeUrl = sanitizeLinkUrl(l.url);
+        const out = safeUrl
+          ? `<a href="${esc(safeUrl)}" target="_blank" rel="noopener noreferrer">${pill}</a>`
+          : pill;
         cx += pw + gap;
         return out;
       })
@@ -475,65 +484,59 @@ export function renderBlockInner(
     };
   }
 
-  if (block.type === "snake") {
+  if (block.type === "pond") {
     const sh = getShellParts(id, w, h, theme, p, mode);
-    const weeks = stats.weeks.slice(-36);
-    const cell = 15.8;
-    const gap = 4.0;
-    const step = cell + gap;
-    const gx0 = (w - (weeks.length * step - gap)) / 2;
-    const gy0 = 40;
-    const route: [number, number][] = [];
-    for (let c = 0; c < weeks.length; c++) {
-      if (c % 2 === 0) for (let r = 0; r < 7; r++) route.push([c, r]);
-      else for (let r = 6; r >= 0; r--) route.push([c, r]);
-    }
-    const idxMap = new Map(route.map((pt, i) => [`${(pt[0] ?? 0)},${(pt[1] ?? 0)}`, i]));
-    const totalSteps = Math.max(1, route.length - 1);
-    const pathD = "M " + route.map(([c, r]) => `${(gx0 + c * step + cell / 2).toFixed(1)} ${(gy0 + r * step + cell / 2).toFixed(1)}`).join(" L ");
-    const baseCol = mode === "dark" ? "#132224" : "#e2ecea";
-    const cells: string[] = [];
-    for (let c = 0; c < weeks.length; c++) {
-      const wk = weeks[c] || [];
-      for (let r = 0; r < Math.min(7, wk.length); r++) {
-        const lvl = wk[r]?.level ?? 0;
-        const x = gx0 + c * step;
-        const y = gy0 + r * step;
-        if (lvl > 0) {
-          const fill = lvl === 4 ? p.accentSecondary : p.accentPrimary;
-          const op = (0.35 + lvl * 0.16).toFixed(2);
-          const t = Math.max(0.01, Math.min(0.95, (idxMap.get(`${c},${r}`) ?? 0) / totalSteps));
-          cells.push(
-            `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${cell}" height="${cell}" rx="3.5" fill="${baseCol}"/>` +
-              `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${cell}" height="${cell}" rx="3.5" fill="${fill}" opacity="${op}">` +
-              `<animate attributeName="opacity" dur="24s" repeatCount="indefinite" keyTimes="0;${t.toFixed(3)};${Math.min(0.97, t + 0.012).toFixed(3)};0.99;1" values="${op};${op};0.08;0.08;${op}"/></rect>`
-          );
-        } else {
-          cells.push(`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${cell}" height="${cell}" rx="3.5" fill="${baseCol}"/>`);
-        }
-      }
-    }
-    const segs = [
-      [0.64, 3.0, p.accentTertiary],
-      [0.48, 3.7, p.accentSecondary],
-      [0.32, 4.4, p.accentSecondary],
-      [0.16, 5.1, p.accentPrimary],
-      [0.0, 5.9, p.accentPrimary],
-    ]
-      .map(
-        ([lag, rad, col]) =>
-          `<rect x="${-Number(rad)}" y="${-Number(rad)}" width="${Number(rad) * 2}" height="${Number(rad) * 2}" rx="2.5" fill="${col}"><animateMotion dur="24s" begin="${-Number(lag)}s" repeatCount="indefinite" path="${pathD}"/></rect>`
-      )
-      .join("");
+    const pondSvg = renderContributionPond({
+      id,
+      width: w,
+      height: h,
+      weeks: stats.weeks,
+      waterColor: mode === "dark" ? "#0f4c5c" : "#0ea5e9",
+      deepColor: mode === "dark" ? "#041c24" : "#0369a1",
+      fishPrimary: p.accentPrimary,
+      fishSecondary: p.accentSecondary,
+      fishTertiary: p.accentTertiary,
+      labelColor: p.textMuted,
+      ...(block.props.title ? { title: block.props.title } : {}),
+      fontFamily: fMono,
+      speedSeconds: 18,
+      animate: true,
+    });
     return {
       width: w,
       height: h,
       defs: sh.defs,
       css: "",
-      body: `${sh.body}
-        <text x="20" y="25" fill="${p.accentPrimary}" font-family="${fMono}" font-size="10.5" font-weight="700">&gt; ${esc(block.props.title || "SNAKE.STREAM")}</text>
-        <text x="152" y="25" fill="${p.textMuted}" font-family="${fMono}" font-size="9.8">// ${esc(block.props.subtitle || "Animated sweep across live commits")}</text>
-        ${cells.join("")}${segs}`,
+      body: `${sh.body}${pondSvg}`,
+    };
+  }
+
+  if (block.type === "snake") {
+    const sh = getShellParts(id, w, h, theme, p, mode);
+    const baseCol = mode === "dark" ? "#132224" : "#e2ecea";
+    const gameSvg = renderContributionGame({
+      id,
+      ...(block.props.game ? { game: block.props.game } : {}),
+      width: w,
+      height: h,
+      weeks: stats.weeks,
+      primary: p.accentPrimary,
+      secondary: p.accentSecondary,
+      tertiary: p.accentTertiary,
+      emptyCell: baseCol,
+      label: p.textMuted,
+      ...(block.props.title ? { title: block.props.title } : {}),
+      fontFamily: fMono,
+      duration: 24,
+      animate: true,
+      maxWeeks: 36,
+    });
+    return {
+      width: w,
+      height: h,
+      defs: sh.defs,
+      css: "",
+      body: `${sh.body}${gameSvg}`,
     };
   }
 
@@ -653,6 +656,12 @@ export function compileReadmeMarkdown(
       `</p>`,
       ``
     );
+    if (blk.type === "nav_pills" && blk.props.links?.length) {
+      const badges = compileReadmeLinkBadges(
+        blk.props.links.map((l) => ({ label: l.label, url: l.url })),
+      );
+      if (badges) lines.push(badges);
+    }
   }
 
   lines.push(

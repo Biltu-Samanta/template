@@ -10,5 +10,14 @@ export function validCanvasDimension(value: number) {
 export function withBlankCanvasText(node: SceneNode): SceneNode {
   if (node.type === 'text') return { ...node, textColor: '#24211e', textGradient: null };
   if (node.type === 'typing_text') return { ...node, textColor: '#24211e', cursorColor: '#d64019' };
+  if (node.type === 'link') {
+    return {
+      ...node,
+      fill: { ...node.fill, kind: 'solid', color: '#f4f4f5' },
+      textColor: '#18181b',
+      subTextColor: '#52525b',
+      borderColor: '#d4d4d8',
+    };
+  }
   return node;
 }

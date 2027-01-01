@@ -4,6 +4,7 @@ import Link from "@/components/StudioLink";
 import { ArrowLeft, CheckCircle2, Code2, Moon, Search, ShoppingBag, Sun, Wand2 } from "lucide-react";
 import type { GitHubProfileData, SkinRecord } from "@/types/skin";
 import { compileSceneSvg } from "@/lib/scene-compiler";
+import { compileSceneReadme } from "@/lib/social-links";
 import { compileFullSkinSvg, compileReadmeMarkdown } from "@/lib/svg-compiler";
 import { ReadmeExportModal } from "./ReadmeExportModal";
 
@@ -37,7 +38,7 @@ export function SkinDetailClient({
   const readmeCode = useMemo(
     () =>
       skin.scene
-        ? `<p align="center">\n  <a href="https://github.com/${encodeURIComponent(stats.username)}">\n    <img src="${origin}/api/render?slug=${encodeURIComponent(skin.slug)}&username=${encodeURIComponent(stats.username)}&block=scene" width="100%" alt="${skin.name}" />\n  </a>\n</p>\n`
+        ? compileSceneReadme(skin.scene, stats.username, origin, skin.name, skin.slug)
         : compileReadmeMarkdown(skin, stats.username, origin),
     [skin, stats.username, origin]
   );

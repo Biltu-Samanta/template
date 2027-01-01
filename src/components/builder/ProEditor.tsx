@@ -10,16 +10,26 @@ import {
   CheckCircle2,
   Circle,
   Code2,
+  Download,
+  ExternalLink,
   Eye,
   EyeOff,
+  Film,
+  Fish,
+  Folder,
   FolderGit2,
+  FolderPlus,
+  Gamepad2,
   Image as ImageIcon,
+  ImagePlus,
   Layers,
   LayoutTemplate,
+  Link2,
   Lock,
   Maximize2,
   Minus,
   Monitor,
+  MonitorPlay,
   PanelLeftClose,
   PanelLeftOpen,
   Pause,
@@ -31,7 +41,9 @@ import {
   Shapes,
   Sparkles,
   Square,
+  Star,
   Terminal,
+  Trash2,
   Type,
   Undo2,
   SlidersHorizontal,
@@ -41,15 +53,49 @@ import {
 } from "lucide-react";
 import type { GitHubProfileData, SkinRecord } from "@/types/skin";
 import {
+  COMPUTER_VARIANTS,
+  CONTRIBUTION_GAMES,
   DEFAULT_ANIM,
+  DEFAULT_FAVORITE_FOLDER,
   FONT_OPTIONS,
+  LINK_STYLES,
+  LOGO_MOTIONS,
+  LOGO_STYLES,
   gradientFill,
   solidFill,
+  type ComputerVariant,
+  type ContributionGame,
+  type FavoriteItem,
+  type FavoritesState,
+  type LinkNode,
+  type LinkPlatform,
+  type LinkStyle,
+  type LogoMotion,
+  type LogoStyle,
   type SceneCanvasConfig,
   type SceneDocument,
   type SceneNode,
 } from "@/types/scene";
-import { TECH_LOGOS } from "@/lib/tech-logos";
+import {
+  LINK_CATEGORIES,
+  LINK_PLATFORMS,
+  compileSceneReadme,
+  defaultSizeForLinkStyle,
+  detectPlatformFromUrl,
+  formatLinkHost,
+  getLinkPlatform,
+  renderLinkIconMarkup,
+  sanitizeLinkUrl,
+  type LinkCategory,
+} from "@/lib/social-links";
+import {
+  TECH_LOGO_CATEGORIES,
+  TECH_LOGOS,
+  renderTechLogoSvg,
+  type TechLogoCategory,
+} from "@/lib/tech-logos";
+import { ANIMATED_GIF_ASSETS, type AnimatedGifAsset } from "@/lib/gif-assets";
+import { fitImportedSize, importCustomImage, importCustomLogo } from "@/lib/image-import";
 import { compileSceneSvg } from "@/lib/scene-compiler";
 import { buildAtomicPreset } from "@/lib/scene-presets";
 import { ReadmeExportModal } from "@/components/ReadmeExportModal";
@@ -71,15 +117,50 @@ const ELEMENT_ITEMS = [
   { kind: "rect", icon: Square, title: "Card", sub: "Glass / gradient" },
   { kind: "circle", icon: Circle, title: "Glow Orb", sub: "Floating circle" },
   { kind: "pill", icon: Minus, title: "Pill", sub: "Button / badge" },
-  { kind: "divider", icon: Minus, title: "PCB Line", sub: "Moving pulse" },
-  { kind: "stat", icon: BarChart3, title: "Stat Card", sub: "Live GitHub KPI" },
-  { kind: "lang_bar", icon: BarChart3, title: "Lang Bar", sub: "Language chart" },
-  { kind: "repo", icon: FolderGit2, title: "Repo Card", sub: "Stars & sprite" },
+  { kind: "link", icon: Link2, title: "Custom Link", sub: "Social & web link" },
+  { kind: "divider", icon: Minus, title: "PCB Line", sub: "10 line styles" },
+  { kind: "divider_bus", icon: Minus, title: "4-Lane Bus", sub: "Parallel PCB trace" },
+  { kind: "divider_ic", icon: Minus, title: "IC Bridge", sub: "Chip pins & LED" },
+  { kind: "divider_ecg", icon: Waves, title: "ECG Pulse", sub: "Heartbeat wave" },
+  { kind: "divider_hex", icon: Shapes, title: "Hex Link", sub: "Honeycomb nodes" },
+  { kind: "stat", icon: BarChart3, title: "Stat Card", sub: "7 KPI variants" },
+  { kind: "stat_gauge", icon: Circle, title: "KPI Gauge", sub: "Arc progress ring" },
+  { kind: "stat_spark", icon: BarChart3, title: "Sparkline", sub: "Commit trend wave" },
+  { kind: "stat_hud", icon: Terminal, title: "KPI HUD", sub: "Bracket readout" },
+  { kind: "stat_pill", icon: Minus, title: "KPI Ribbon", sub: "Split value pill" },
+  { kind: "lang_bar", icon: BarChart3, title: "Lang Bar", sub: "6 chart styles" },
+  { kind: "lang_donut", icon: Circle, title: "Lang Donut", sub: "Radial donut ring" },
+  { kind: "lang_list", icon: BarChart3, title: "Lang Bars", sub: "Ranked rows" },
+  { kind: "lang_cols", icon: BarChart3, title: "Lang Cols", sub: "Vertical columns" },
+  { kind: "lang_radar", icon: Sparkles, title: "Lang Radar", sub: "Hex spider chart" },
+  { kind: "repo", icon: FolderGit2, title: "Repo Card", sub: "6 card layouts" },
+  { kind: "repo_term", icon: Terminal, title: "Repo Term", sub: "Terminal window" },
+  { kind: "repo_bp", icon: Shapes, title: "Repo CAD", sub: "Blueprint grid" },
+  { kind: "repo_split", icon: FolderGit2, title: "Repo KPI", sub: "Split stat pane" },
   { kind: "city", icon: Sparkles, title: "3D City", sub: "Voxel skyline" },
+  { kind: "pond", icon: Fish, title: "Koi Pond", sub: "Commits as fish" },
+  { kind: "computer", icon: MonitorPlay, title: "Code PC", sub: "Random code SVG" },
   { kind: "snake", icon: Waves, title: "Snake", sub: "Commit sweep" },
+  { kind: "fighter_jet", icon: Gamepad2, title: "Fighter Jet", sub: "Laser commit game" },
+  { kind: "space_invaders", icon: Gamepad2, title: "Invaders", sub: "Alien wave game" },
+  { kind: "breakout", icon: Gamepad2, title: "Breakout", sub: "Brick bounce game" },
+  { kind: "pacman", icon: Gamepad2, title: "Pac-Man", sub: "Maze pellet game" },
+  { kind: "pong", icon: Gamepad2, title: "Pong", sub: "Retro rally game" },
 ] as const;
 
-function makeNode(kind: string, techId?: string): SceneNode {
+function makeNode(
+  kind: string,
+  techId?: string,
+  extra?: string,
+  logoPrefs?: { style: LogoStyle; motion: LogoMotion },
+  linkOpts?: {
+    platform?: LinkPlatform;
+    label?: string;
+    url?: string;
+    subtitle?: string;
+    linkStyle?: LinkStyle;
+  },
+): SceneNode {
   const id = `n-${kind}-${Math.random().toString(36).slice(2, 7)}`;
   const common = {
     id,
@@ -220,31 +301,57 @@ function makeNode(kind: string, techId?: string): SceneNode {
   if (kind === "tech") {
     const logo = TECH_LOGOS.find((t) => t.id === techId) || TECH_LOGOS[0];
     if (!logo) throw new Error("No technology logos available");
+    const width = Math.max(98, Math.round(logo.label.length * 7 + 44));
     return {
       ...common,
       name: logo.label,
       type: "tech_badge",
-      width: 112,
-      height: 32,
-      borderRadius: 8,
+      width,
+      height: 34,
+      borderRadius: 9,
       techId: logo.id,
       label: logo.label,
       displayMode: "both",
+      logoStyle: logoPrefs?.style ?? "brand",
+      logoMotion: logoPrefs?.motion ?? "static",
+      customIconDataUri: null,
       iconColor: logo.defaultColor,
-      iconSize: 16,
+      iconSize: 18,
       fontFamily: (FONT_OPTIONS[0]?.value ?? "monospace"),
       fontSize: 11,
       textColor: "#e6edf3",
       gap: 8,
     };
   }
-  if (kind === "stat") {
+  if (
+    kind === "stat" ||
+    kind === "stat_gauge" ||
+    kind === "stat_spark" ||
+    kind === "stat_hud" ||
+    kind === "stat_pill"
+  ) {
+    const variantMap = {
+      stat: "classic",
+      stat_gauge: "gauge",
+      stat_spark: "sparkline",
+      stat_hud: "hud",
+      stat_pill: "pill_badge",
+    } as const;
+    const variant = variantMap[kind];
+    const names = {
+      stat: "Stat Card",
+      stat_gauge: "KPI Gauge",
+      stat_spark: "Sparkline KPI",
+      stat_hud: "HUD KPI",
+      stat_pill: "Ribbon KPI",
+    } as const;
     return {
       ...common,
-      name: "Stat Card",
+      name: names[kind],
       type: "stat_card",
-      width: 196,
-      height: 96,
+      variant,
+      width: variant === "pill_badge" ? 232 : variant === "gauge" ? 216 : 196,
+      height: variant === "pill_badge" ? 64 : 96,
       metric: "contributions",
       label: "Contributions",
       sublabel: "{{activeDays}} active days",
@@ -255,13 +362,35 @@ function makeNode(kind: string, techId?: string): SceneNode {
       valueSize: 28,
     };
   }
-  if (kind === "lang_bar") {
+  if (
+    kind === "lang_bar" ||
+    kind === "lang_donut" ||
+    kind === "lang_list" ||
+    kind === "lang_cols" ||
+    kind === "lang_radar"
+  ) {
+    const variantMap = {
+      lang_bar: "bar",
+      lang_donut: "donut",
+      lang_list: "bars_list",
+      lang_cols: "vertical_cols",
+      lang_radar: "radar",
+    } as const;
+    const variant = variantMap[kind];
+    const names = {
+      lang_bar: "Language Bar",
+      lang_donut: "Lang Donut",
+      lang_list: "Ranked Langs",
+      lang_cols: "Lang Columns",
+      lang_radar: "Lang Radar",
+    } as const;
     return {
       ...common,
-      name: "Language Bar",
+      name: names[kind],
       type: "lang_bar",
-      width: 520,
-      height: 70,
+      variant,
+      width: variant === "donut" || variant === "radar" ? 390 : 520,
+      height: variant === "bar" ? 70 : 140,
       title: "LANGUAGES",
       barHeight: 11,
       showLegend: true,
@@ -269,11 +398,25 @@ function makeNode(kind: string, techId?: string): SceneNode {
       fontFamily: (FONT_OPTIONS[0]?.value ?? "monospace"),
     };
   }
-  if (kind === "repo") {
+  if (kind === "repo" || kind === "repo_term" || kind === "repo_bp" || kind === "repo_split") {
+    const variantMap = {
+      repo: "classic",
+      repo_term: "terminal",
+      repo_bp: "blueprint",
+      repo_split: "split_stats",
+    } as const;
+    const variant = variantMap[kind];
+    const names = {
+      repo: "Repo Card",
+      repo_term: "Repo Terminal",
+      repo_bp: "Repo Blueprint",
+      repo_split: "Repo Split KPI",
+    } as const;
     return {
       ...common,
-      name: "Repo Card",
+      name: names[kind],
       type: "repo_card",
+      variant,
       width: 400,
       height: 132,
       repoIndex: 0,
@@ -285,13 +428,34 @@ function makeNode(kind: string, techId?: string): SceneNode {
       fontFamily: (FONT_OPTIONS[0]?.value ?? "monospace"),
     };
   }
-  if (kind === "divider") {
+  if (
+    kind === "divider" ||
+    kind === "divider_bus" ||
+    kind === "divider_ic" ||
+    kind === "divider_ecg" ||
+    kind === "divider_hex"
+  ) {
+    const variantMap = {
+      divider: "pcb",
+      divider_bus: "bus_4",
+      divider_ic: "circuit_nodes",
+      divider_ecg: "zigzag_pulse",
+      divider_hex: "hex_link",
+    } as const;
+    const variant = variantMap[kind];
+    const names = {
+      divider: "PCB Line",
+      divider_bus: "4-Lane Bus",
+      divider_ic: "IC Bridge",
+      divider_ecg: "ECG Pulse",
+      divider_hex: "Hex Link",
+    } as const;
     return {
       ...common,
-      name: "PCB Line",
+      name: names[kind],
       type: "divider",
       width: 780,
-      height: 26,
+      height: variant === "bus_4" || variant === "circuit_nodes" || variant === "zigzag_pulse" ? 32 : 26,
       borderWidth: 0,
       fill: { ...solidFill("transparent"), kind: "none" },
       strokeColor: "#34d399",
@@ -299,7 +463,7 @@ function makeNode(kind: string, techId?: string): SceneNode {
       strokeWidth: 1.8,
       packetSpeed: 3.6,
       showPackets: true,
-      variant: "pcb",
+      variant,
     };
   }
   if (kind === "city") {
@@ -318,13 +482,89 @@ function makeNode(kind: string, techId?: string): SceneNode {
       fontFamily: (FONT_OPTIONS[0]?.value ?? "monospace"),
     };
   }
+  if (kind === "pond") {
+    return {
+      ...common,
+      name: "Koi Pond",
+      type: "pond",
+      width: 780,
+      height: 290,
+      title: "CONTRIBUTION.POND",
+      waterColor: "#0e4d5a",
+      deepColor: "#041b22",
+      fishPrimary: "#34d399",
+      fishSecondary: "#38bdf8",
+      fishTertiary: "#fb923c",
+      labelColor: "#cbd5e1",
+      speedSeconds: 18,
+      fontFamily: FONT_OPTIONS[0]?.value ?? "monospace",
+    };
+  }
+  if (kind === "link") {
+    const platformId = (linkOpts?.platform ?? (extra as LinkPlatform | undefined)) || "portfolio";
+    const meta = getLinkPlatform(platformId);
+    const label = (linkOpts?.label ?? "").trim() || meta.label;
+    const url = (linkOpts?.url ?? "").trim() || meta.placeholder;
+    const subtitle = (linkOpts?.subtitle ?? "").trim();
+    const linkStyle: LinkStyle = linkOpts?.linkStyle ?? "pill";
+    const size = defaultSizeForLinkStyle(linkStyle, label, Boolean(subtitle));
+    return {
+      ...common,
+      name: `${label} Link`,
+      type: "link",
+      width: size.width,
+      height: size.height,
+      borderRadius: linkStyle === "card" ? 12 : linkStyle === "icon_only" ? 12 : 99,
+      borderColor: meta.brandColor,
+      borderWidth: linkStyle === "minimal" ? 0 : 1,
+      platform: meta.id,
+      label,
+      url,
+      subtitle,
+      linkStyle,
+      iconColor: meta.brandColor,
+      textColor: "#f8fafc",
+      subTextColor: "#94a3b8",
+      fontFamily: FONT_OPTIONS[1]?.value ?? FONT_OPTIONS[0]?.value ?? "sans-serif",
+      fontSize: linkStyle === "card" ? 13 : 12,
+      showArrow: linkStyle !== "icon_only",
+      showSubtitle: Boolean(subtitle) || linkStyle === "card",
+    };
+  }
+  if (kind === "computer") {
+    const variant = (extra as ComputerVariant) || "terminal_desktop";
+    const meta = COMPUTER_VARIANTS.find((v) => v.id === variant) ?? COMPUTER_VARIANTS[0];
+    return {
+      ...common,
+      name: meta?.label ?? "Desktop Monitor",
+      type: "computer",
+      width: 460,
+      height: 230,
+      borderRadius: 12,
+      borderColor: "#1b3a34",
+      borderWidth: 1,
+      variant,
+      language: variant === "server_rack" ? "shell" : variant === "cyber_rig" ? "matrix" : "typescript",
+      seed: Math.floor(Math.random() * 999999) + 1,
+      title: variant === "server_rack" ? "prod-node-01:journald" : "dev@gitskin:~/src",
+      primaryColor: "#34d399",
+      secondaryColor: "#38bdf8",
+      accentColor: "#f59e0b",
+      screenColor: "#061014",
+      labelColor: "#cbd5e1",
+      speedSeconds: 9,
+      fontFamily: FONT_OPTIONS[0]?.value ?? "monospace",
+    };
+  }
+  const gameMeta = CONTRIBUTION_GAMES.find((g) => g.id === kind);
   return {
     ...common,
-    name: "Snake",
+    name: gameMeta?.label ?? "Snake",
     type: "snake",
+    game: gameMeta?.id ?? "snake",
     width: 780,
     height: 190,
-    title: "SNAKE.STREAM",
+    title: gameMeta?.defaultTitle ?? "SNAKE.STREAM",
     snakeColor: "#34d399",
     accentSecondary: "#38bdf8",
     accentTertiary: "#818cf8",
@@ -364,7 +604,26 @@ export function ProEditor({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isolatedNodeId, setIsolatedNodeId] = useState<string | null>(null);
   const [editingTextId, setEditingTextId] = useState<string | null>(null);
-  const [leftTab, setLeftTab] = useState<"elements" | "logos" | "templates" | "layers">("templates");
+  const [leftTab, setLeftTab] = useState<"elements" | "media" | "logos" | "links" | "saved" | "templates" | "layers">("templates");
+  const [logoCategory, setLogoCategory] = useState<"All" | TechLogoCategory>("All");
+  const [logoStyleChoice, setLogoStyleChoice] = useState<LogoStyle>("brand");
+  const [logoMotionChoice, setLogoMotionChoice] = useState<LogoMotion>("static");
+  const [linkCategory, setLinkCategory] = useState<"All" | LinkCategory>("All");
+  const [linkPlatformDraft, setLinkPlatformDraft] = useState<LinkPlatform>("portfolio");
+  const [linkLabelDraft, setLinkLabelDraft] = useState("");
+  const [linkUrlDraft, setLinkUrlDraft] = useState("");
+  const [linkSubtitleDraft, setLinkSubtitleDraft] = useState("");
+  const [linkStyleDraft, setLinkStyleDraft] = useState<LinkStyle>("pill");
+  const [linkFormError, setLinkFormError] = useState("");
+  const [linkLabelTouched, setLinkLabelTouched] = useState(false);
+  const [favorites, setFavorites] = useState<FavoritesState>({
+    folders: [DEFAULT_FAVORITE_FOLDER],
+    items: [],
+  });
+  const [activeFavFolder, setActiveFavFolder] = useState<string>("All");
+  const [saveTargetFolder, setSaveTargetFolder] = useState<string>(DEFAULT_FAVORITE_FOLDER);
+  const [newFolderName, setNewFolderName] = useState("");
+  const [favError, setFavError] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   useEffect(() => {
@@ -447,6 +706,193 @@ export function ProEditor({
     return () => observer.disconnect();
   }, [fitZoom]);
 
+  useEffect(() => {
+    let active = true;
+    void studioFetch("/api/favorites")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { favorites?: FavoritesState } | null) => {
+        if (active && data?.favorites) setFavorites(data.favorites);
+      })
+      .catch(() => {
+        // Keep empty in-memory fallback if offline
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const isFavorited = useCallback(
+    (id: string) => favorites.items.some((item) => item.id === id),
+    [favorites.items],
+  );
+
+  async function toggleFavorite(
+    item: Omit<FavoriteItem, "createdAt" | "folder">,
+    folder?: string,
+  ) {
+    setFavError("");
+    const exists = favorites.items.some((x) => x.id === item.id);
+    try {
+      const res = exists
+        ? await studioFetch(`/api/favorites/${encodeURIComponent(item.id)}`, { method: "DELETE" })
+        : await studioFetch("/api/favorites", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              ...item,
+              folder: folder || saveTargetFolder || DEFAULT_FAVORITE_FOLDER,
+            }),
+          });
+      if (!res.ok) {
+        setFavError("Could not update favorites.");
+        return;
+      }
+      const data = (await res.json()) as { favorites?: FavoritesState };
+      if (data.favorites) setFavorites(data.favorites);
+      showToast(
+        exists
+          ? `Removed "${item.label}" from Saved`
+          : `Saved "${item.label}" to ${folder || saveTargetFolder || DEFAULT_FAVORITE_FOLDER}`,
+      );
+    } catch {
+      setFavError("Could not reach server to update favorites.");
+    }
+  }
+
+  async function createFavFolder(e?: React.FormEvent) {
+    e?.preventDefault();
+    const clean = newFolderName.trim();
+    if (!clean) return;
+    setFavError("");
+    try {
+      const res = await studioFetch("/api/favorites/folders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: clean }),
+      });
+      if (!res.ok) {
+        setFavError("Could not create folder.");
+        return;
+      }
+      const data = (await res.json()) as { favorites?: FavoritesState };
+      if (data.favorites) {
+        setFavorites(data.favorites);
+        const created = data.favorites.folders.find((f) => f.toLowerCase() === clean.toLowerCase()) ?? clean;
+        setActiveFavFolder(created);
+        setSaveTargetFolder(created);
+        setNewFolderName("");
+        showToast(`Created folder "${created}"`);
+      }
+    } catch {
+      setFavError("Could not create folder.");
+    }
+  }
+
+  async function deleteFavFolder(name: string) {
+    if (name.toLowerCase() === DEFAULT_FAVORITE_FOLDER.toLowerCase()) return;
+    setFavError("");
+    try {
+      const res = await studioFetch(`/api/favorites/folders/${encodeURIComponent(name)}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as { favorites?: FavoritesState };
+      if (data.favorites) {
+        setFavorites(data.favorites);
+        if (activeFavFolder.toLowerCase() === name.toLowerCase()) setActiveFavFolder("All");
+        if (saveTargetFolder.toLowerCase() === name.toLowerCase()) setSaveTargetFolder(DEFAULT_FAVORITE_FOLDER);
+        showToast(`Removed folder "${name}" (items kept in ${DEFAULT_FAVORITE_FOLDER})`);
+      }
+    } catch {
+      setFavError("Could not delete folder.");
+    }
+  }
+
+  async function moveFavoriteToFolder(id: string, folder: string) {
+    setFavError("");
+    try {
+      const res = await studioFetch(`/api/favorites/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ folder }),
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as { favorites?: FavoritesState };
+      if (data.favorites) setFavorites(data.favorites);
+      showToast(`Moved to "${folder}"`);
+    } catch {
+      setFavError("Could not move favorite.");
+    }
+  }
+
+  function placeFavoriteItem(item: FavoriteItem, dropCoords?: { x: number; y: number }) {
+    if (item.kind === "gif" && item.payload.gifId) {
+      const asset = ANIMATED_GIF_ASSETS.find((g) => g.id === item.payload.gifId);
+      if (asset) placeGifAsset(asset, dropCoords);
+      return;
+    }
+    if (item.kind === "logo" && item.payload.techId) {
+      placeNode("tech", item.payload.techId, dropCoords);
+      return;
+    }
+    if (item.kind === "link" && item.payload.platform) {
+      placeCustomLink({ platform: item.payload.platform as LinkPlatform, linkStyle: linkStyleDraft }, dropCoords);
+      return;
+    }
+    if (item.kind === "computer" && item.payload.variant) {
+      placeNode("computer", undefined, dropCoords, item.payload.variant);
+      return;
+    }
+    if (item.kind === "template" && item.payload.templateKey) {
+      const preset = buildAtomicPreset(
+        item.payload.templateKey as Parameters<typeof buildAtomicPreset>[0],
+      );
+      commit(preset);
+      setSkinName(item.label);
+      setSelectedId(null);
+      setIsolatedNodeId(null);
+      setEditingTextId(null);
+      showToast(`Loaded "${item.label}"`, true);
+      return;
+    }
+    if (item.kind === "node" && item.payload.node) {
+      const copy: SceneNode = {
+        ...(JSON.parse(JSON.stringify(item.payload.node)) as SceneNode),
+        id: `n-fav-${Math.random().toString(36).slice(2, 7)}`,
+      };
+      if (dropCoords) {
+        copy.x = Math.max(0, Math.round(dropCoords.x - copy.width / 2));
+        copy.y = Math.max(0, Math.round(dropCoords.y - copy.height / 2));
+      } else {
+        copy.x = Math.max(16, Math.round((scene.canvas.width - copy.width) / 2));
+        copy.y = Math.max(24, Math.min(scene.canvas.height - copy.height - 20, 260));
+      }
+      const neededH = Math.max(scene.canvas.height, copy.y + copy.height + 36);
+      commit({
+        ...scene,
+        canvas: neededH > scene.canvas.height ? { ...scene.canvas, height: neededH } : scene.canvas,
+        nodes: [...scene.nodes, copy],
+      });
+      setSelectedId(copy.id);
+      setInspectorTab("design");
+      showToast(`Added saved "${copy.name}"`, true);
+      return;
+    }
+    if (item.payload.elementKind) {
+      placeNode(item.payload.elementKind, undefined, dropCoords);
+    }
+  }
+
+  function showToastSaveSelected(node: SceneNode) {
+    void toggleFavorite({
+      id: `node:${node.id}`,
+      kind: "node",
+      label: node.name,
+      subtitle: node.type.replace("_", " "),
+      payload: { node: JSON.parse(JSON.stringify(node)) as SceneNode },
+    });
+  }
+
   const [draftReady, setDraftReady] = useState(false);
   const draftKey = isNew ? "new" : initialSkin.slug;
   const localDraftKey = `gitskin-draft:${draftKey}`;
@@ -504,8 +950,17 @@ export function ProEditor({
         if (n.type === "city") {
           return { ...n, fill: solidFill(th.card), accentPrimary: th.accent, accentSecondary: th.accent2, labelColor: th.muted };
         }
+        if (n.type === "pond") {
+          return { ...n, fill: solidFill(th.card), fishPrimary: th.accent, fishSecondary: th.accent2, labelColor: th.muted, borderColor: th.accent };
+        }
         if (n.type === "snake") {
           return { ...n, fill: solidFill(th.card), snakeColor: th.accent, accentSecondary: th.accent2, labelColor: th.muted };
+        }
+        if (n.type === "computer") {
+          return { ...n, fill: solidFill(th.card), primaryColor: th.accent, secondaryColor: th.accent2, labelColor: th.ink, borderColor: th.accent };
+        }
+        if (n.type === "link") {
+          return { ...n, fill: solidFill(th.card), textColor: th.ink, subTextColor: th.muted, borderColor: n.iconColor || th.accent };
         }
         if (n.type === "divider") {
           return { ...n, strokeColor: th.accent, secondaryColor: th.accent2 };
@@ -576,8 +1031,8 @@ export function ProEditor({
     setScene(nxt);
   }
 
-  function placeNode(kind: string, techId?: string, dropCoords?: { x: number; y: number }) {
-    const created = makeNode(kind, techId);
+  function placeNode(kind: string, techId?: string, dropCoords?: { x: number; y: number }, extra?: string) {
+    const created = makeNode(kind, techId, extra, { style: logoStyleChoice, motion: logoMotionChoice });
     const node = scene.canvas.background.kind === "solid" && scene.canvas.background.color.toLowerCase() === "#ffffff"
       ? withBlankCanvasText(created) : created;
     if (dropCoords) {
@@ -597,6 +1052,252 @@ export function ProEditor({
     setSelectedId(node.id);
     setInspectorTab("design");
     showToast(`Added ${node.name}`);
+  }
+
+  function placeCustomLink(
+    opts: {
+      platform?: LinkPlatform;
+      label?: string;
+      url?: string;
+      subtitle?: string;
+      linkStyle?: LinkStyle;
+    },
+    dropCoords?: { x: number; y: number },
+  ) {
+    const created = makeNode("link", undefined, opts.platform, undefined, opts);
+    const node =
+      scene.canvas.background.kind === "solid" && scene.canvas.background.color.toLowerCase() === "#ffffff"
+        ? withBlankCanvasText(created)
+        : created;
+    if (dropCoords) {
+      node.x = Math.max(0, Math.round(dropCoords.x - node.width / 2));
+      node.y = Math.max(0, Math.round(dropCoords.y - node.height / 2));
+    } else {
+      const existingLinks = scene.nodes.filter((n): n is LinkNode => n.type === "link");
+      if (existingLinks.length > 0) {
+        const last = existingLinks[existingLinks.length - 1]!;
+        const nextX = last.x + last.width + 12;
+        if (nextX + node.width <= scene.canvas.width - 20) {
+          node.x = Math.round(nextX);
+          node.y = Math.round(last.y);
+        } else {
+          node.x = 36;
+          node.y = Math.round(last.y + last.height + 12);
+        }
+      } else {
+        const maxBottom = scene.nodes.reduce((acc, n) => Math.max(acc, n.visible ? n.y + n.height : 0), 0);
+        node.x = 36;
+        node.y = maxBottom > 0 ? Math.min(scene.canvas.height - node.height - 20, maxBottom + 18) : 120;
+        if (node.y < 24) node.y = Math.max(24, maxBottom + 18);
+      }
+    }
+    const neededH = Math.max(scene.canvas.height, node.y + node.height + 28);
+    commit({
+      ...scene,
+      canvas: neededH > scene.canvas.height ? { ...scene.canvas, height: neededH } : scene.canvas,
+      nodes: [...scene.nodes, node],
+    });
+    setSelectedId(node.id);
+    setInspectorTab("design");
+    setInspectorOpen(true);
+    showToast(`Added ${node.name}`, true);
+  }
+
+  function handleAddLinkFromForm(e: React.FormEvent) {
+    e.preventDefault();
+    const safe = sanitizeLinkUrl(linkUrlDraft);
+    if (!safe) {
+      setLinkFormError("Enter a valid URL (e.g. https://yourname.dev or email@domain.com).");
+      return;
+    }
+    setLinkFormError("");
+    const meta = getLinkPlatform(linkPlatformDraft);
+    placeCustomLink({
+      platform: meta.id,
+      label: linkLabelDraft.trim() || meta.label,
+      url: safe,
+      subtitle: linkSubtitleDraft.trim(),
+      linkStyle: linkStyleDraft,
+    });
+    setLinkUrlDraft("");
+    setLinkLabelDraft("");
+    setLinkSubtitleDraft("");
+    setLinkLabelTouched(false);
+  }
+
+  function placeGifAsset(asset: AnimatedGifAsset, dropCoords?: { x: number; y: number }) {
+    const size = fitImportedSize(asset.width * 1.8, asset.height * 1.8, 320, 160);
+    const id = `n-gif-${Math.random().toString(36).slice(2, 7)}`;
+    const scrollY = mainRef.current ? Math.round(mainRef.current.scrollTop / zoom) : 0;
+    const x = dropCoords ? Math.max(0, Math.round(dropCoords.x - size.width / 2)) : Math.round((scene.canvas.width - size.width) / 2);
+    const y = dropCoords ? Math.max(0, Math.round(dropCoords.y - size.height / 2)) : scrollY > 180 ? scrollY + 60 : 320;
+    const node: SceneNode = {
+      id,
+      name: `${asset.title} GIF`,
+      type: "image",
+      x,
+      y,
+      width: size.width,
+      height: size.height,
+      rotation: 0,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      borderRadius: 10,
+      borderColor: "#34d399",
+      borderWidth: 1,
+      borderDashed: false,
+      shadowGlow: 0,
+      glowColor: "#34d399",
+      fill: solidFill("#0d1117"),
+      animation: { ...DEFAULT_ANIM },
+      sourceMode: "custom_data",
+      customDataUri: asset.dataUri,
+      objectFit: "contain",
+      altText: `${asset.title} GIF`,
+      showReticles: false,
+    };
+    const neededH = Math.max(scene.canvas.height, y + size.height + 40);
+    commit({
+      ...scene,
+      canvas: neededH > scene.canvas.height ? { ...scene.canvas, height: neededH } : scene.canvas,
+      nodes: [...scene.nodes, node],
+    });
+    setSelectedId(node.id);
+    setInspectorTab("design");
+    showToast(`Added "${asset.title}" GIF`);
+  }
+
+  async function importImageFile(file: File, dropCoords?: { x: number; y: number }) {
+    try {
+      const res = await importCustomImage(file);
+      const size = fitImportedSize(res.width, res.height, 340, 240);
+      const id = `n-img-${Math.random().toString(36).slice(2, 7)}`;
+      const scrollY = mainRef.current ? Math.round(mainRef.current.scrollTop / zoom) : 0;
+      const x = dropCoords ? Math.max(0, Math.round(dropCoords.x - size.width / 2)) : Math.round((scene.canvas.width - size.width) / 2);
+      const y = dropCoords ? Math.max(0, Math.round(dropCoords.y - size.height / 2)) : scrollY > 180 ? scrollY + 60 : 280;
+      const node: SceneNode = {
+        id,
+        name: res.name,
+        type: "image",
+        x,
+        y,
+        width: size.width,
+        height: size.height,
+        rotation: 0,
+        opacity: 1,
+        visible: true,
+        locked: false,
+        borderRadius: res.isGif ? 10 : 12,
+        borderColor: "#34d399",
+        borderWidth: 1.2,
+        borderDashed: false,
+        shadowGlow: 0,
+        glowColor: "#34d399",
+        fill: { ...solidFill("transparent"), kind: "none" },
+        animation: { ...DEFAULT_ANIM },
+        sourceMode: "custom_data",
+        customDataUri: res.dataUri,
+        objectFit: res.isGif ? "contain" : "cover",
+        altText: res.name,
+        showReticles: false,
+      };
+      const neededH = Math.max(scene.canvas.height, y + size.height + 40);
+      commit({
+        ...scene,
+        canvas: neededH > scene.canvas.height ? { ...scene.canvas, height: neededH } : scene.canvas,
+        nodes: [...scene.nodes, node],
+      });
+      setSelectedId(node.id);
+      setInspectorTab("design");
+      showToast(`Imported "${res.name}"`, true);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Could not import image.");
+    }
+  }
+
+  async function importCustomLogoFile(file: File, dropCoords?: { x: number; y: number }) {
+    try {
+      const res = await importCustomLogo(file);
+      const label = res.name.slice(0, 18) || "Logo";
+      const width = Math.max(106, Math.round(label.length * 7 + 46));
+      const height = 36;
+      const scrollY = mainRef.current ? Math.round(mainRef.current.scrollTop / zoom) : 0;
+      const x = dropCoords ? Math.max(0, Math.round(dropCoords.x - width / 2)) : Math.round((scene.canvas.width - width) / 2);
+      const y = dropCoords ? Math.max(0, Math.round(dropCoords.y - height / 2)) : scrollY > 180 ? scrollY + 60 : 310;
+      const node: SceneNode = {
+        id: `n-logo-${Math.random().toString(36).slice(2, 7)}`,
+        name: label,
+        type: "tech_badge",
+        x,
+        y,
+        width,
+        height,
+        rotation: 0,
+        opacity: 1,
+        visible: true,
+        locked: false,
+        borderRadius: 9,
+        borderColor: "#34d399",
+        borderWidth: 1,
+        borderDashed: false,
+        shadowGlow: 0,
+        glowColor: "#34d399",
+        fill: solidFill("#0b1516"),
+        animation: { ...DEFAULT_ANIM },
+        techId: "react",
+        label,
+        displayMode: "both",
+        logoStyle: logoStyleChoice,
+        logoMotion: logoMotionChoice,
+        customIconDataUri: res.dataUri,
+        iconColor: "#34d399",
+        iconSize: 20,
+        fontFamily: FONT_OPTIONS[0]?.value ?? "monospace",
+        fontSize: 11,
+        textColor: "#e6edf3",
+        gap: 8,
+      };
+      const neededH = Math.max(scene.canvas.height, y + height + 40);
+      commit({
+        ...scene,
+        canvas: neededH > scene.canvas.height ? { ...scene.canvas, height: neededH } : scene.canvas,
+        nodes: [...scene.nodes, node],
+      });
+      setSelectedId(node.id);
+      setInspectorTab("design");
+      showToast(`Imported logo "${label}"${res.isGif ? " (animated GIF)" : ""}`, true);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Could not import logo.");
+    }
+  }
+
+  function selectContributionGame(game: ContributionGame) {
+    const meta = CONTRIBUTION_GAMES.find((g) => g.id === game);
+    const target =
+      (selectedNode?.type === "snake" ? selectedNode : null) ??
+      scene.nodes.find((n) => n.type === "snake") ??
+      null;
+    if (target) {
+      commit({
+        ...scene,
+        nodes: scene.nodes.map((n) =>
+          n.id === target.id && n.type === "snake"
+            ? {
+                ...n,
+                game,
+                title: meta?.defaultTitle ?? n.title,
+                name: meta?.label ?? n.name,
+                visible: true,
+              }
+            : n,
+        ),
+      });
+      setSelectedId(target.id);
+      showToast(`Switched game to ${meta?.label ?? game}`, true);
+    } else {
+      placeNode(game);
+    }
   }
 
   function updateNode(patch: Partial<SceneNode>) {
@@ -640,16 +1341,42 @@ export function ProEditor({
     if (next !== scene.nodes) commit({ ...scene, nodes: next });
   }
 
-  // Handle Drag-from-Sidebar Drop onto exact Canvas (x, y)
+  // Handle Drag-from-Sidebar or OS Image File Drop onto exact Canvas (x, y)
   function handleCanvasDrop(e: React.DragEvent) {
     e.preventDefault();
-    const payload = e.dataTransfer.getData("application/gitskin-item");
-    if (!payload || !canvasRef.current) return;
-    const { kind, techId } = JSON.parse(payload) as { kind: string; techId?: string };
+    if (!canvasRef.current) return;
     const rect = canvasRef.current.getBoundingClientRect();
     const x = (e.clientX - rect.left) / zoom;
     const y = (e.clientY - rect.top) / zoom;
-    placeNode(kind, techId, { x, y });
+    const droppedFile = e.dataTransfer.files?.[0];
+    if (droppedFile) {
+      void importImageFile(droppedFile, { x, y });
+      return;
+    }
+    const payload = e.dataTransfer.getData("application/gitskin-item");
+    if (!payload) return;
+    const { kind, techId, extra, gifId, favoriteId } = JSON.parse(payload) as {
+      kind: string;
+      techId?: string;
+      extra?: string;
+      gifId?: string;
+      favoriteId?: string;
+    };
+    if (kind === "favorite" && favoriteId) {
+      const fav = favorites.items.find((f) => f.id === favoriteId);
+      if (fav) placeFavoriteItem(fav, { x, y });
+      return;
+    }
+    if (kind === "gif" && gifId) {
+      const asset = ANIMATED_GIF_ASSETS.find((g) => g.id === gifId);
+      if (asset) placeGifAsset(asset, { x, y });
+      return;
+    }
+    if (kind === "link") {
+      placeCustomLink({ platform: (extra as LinkPlatform | undefined) || "portfolio", linkStyle: linkStyleDraft }, { x, y });
+      return;
+    }
+    placeNode(kind, techId, { x, y }, extra);
   }
 
   // Pointer Move / Resize with Magnetic Snap Guides
@@ -796,19 +1523,28 @@ export function ProEditor({
     () => compileSceneSvg(scene, stats, { title: skinName, animate: animatePreview }),
     [scene, stats, skinName, animatePreview]
   );
-  const svgDataUri = useMemo(
-    () => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(compiledSvg)}`,
-    [compiledSvg]
+  // Inline SVG lets Google Fonts from __root.tsx render live inside the editor canvas.
+  // Scope the reduced-motion wildcard rule so it never leaks to the surrounding page.
+  const inlinePreviewSvg = useMemo(
+    () =>
+      compiledSvg.replaceAll(
+        "*{animation:none!important}",
+        "[data-gitskin-stage] *{animation:none!important}",
+      ),
+    [compiledSvg],
   );
 
   const [origin,setOrigin] = useState("");
   useEffect(()=>setOrigin(window.location.origin),[]);
   const slugPreview = publishedSlug || skinName.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-") || "custom-skin";
-  const readmeCode = useMemo(() => {
-    const u = encodeURIComponent(stats.username);
-    const s = encodeURIComponent(slugPreview);
-    return `<p align="center">\n  <a href="https://github.com/${u}">\n    <img src="${origin}/api/render?slug=${s}&username=${u}&block=scene" width="100%" alt="${skinName}" />\n  </a>\n</p>\n`;
-  }, [origin, slugPreview, stats.username, skinName]);
+  const readmeCode = useMemo(
+    () => compileSceneReadme(scene, stats.username, origin, skinName, slugPreview),
+    [scene, stats.username, origin, skinName, slugPreview],
+  );
+  const canvasLinkNodes = useMemo(
+    () => scene.nodes.filter((n): n is LinkNode => n.type === "link"),
+    [scene.nodes],
+  );
 
   async function publish(status: "published" | "draft") {
     setPublishing(true);
@@ -850,8 +1586,22 @@ export function ProEditor({
   const filteredElements = ELEMENT_ITEMS.filter((it) =>
     `${it.title} ${it.sub}`.toLowerCase().includes(searchQuery.trim().toLowerCase())
   );
-  const filteredLogos = TECH_LOGOS.filter((lg) =>
-    lg.label.toLowerCase().includes(searchQuery.trim().toLowerCase())
+  const filteredLogos = TECH_LOGOS.filter(
+    (lg) =>
+      (logoCategory === "All" || lg.category === logoCategory) &&
+      `${lg.label} ${lg.category}`.toLowerCase().includes(searchQuery.trim().toLowerCase()),
+  );
+  const filteredLinkPlatforms = LINK_PLATFORMS.filter(
+    (pl) =>
+      (linkCategory === "All" || pl.category === linkCategory) &&
+      `${pl.label} ${pl.category} ${pl.id}`.toLowerCase().includes(searchQuery.trim().toLowerCase()),
+  );
+  const filteredFavorites = favorites.items.filter(
+    (item) =>
+      (activeFavFolder === "All" || item.folder.toLowerCase() === activeFavFolder.toLowerCase()) &&
+      `${item.label} ${item.subtitle ?? ""} ${item.folder} ${item.kind}`
+        .toLowerCase()
+        .includes(searchQuery.trim().toLowerCase()),
   );
 
   const handles: ResizeHandle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
@@ -948,7 +1698,10 @@ export function ProEditor({
               [
                 ["templates", LayoutTemplate, "Skins"],
                 ["elements", Shapes, "Add"],
+                ["media", Film, "Media"],
                 ["logos", Sparkles, "Logos"],
+                ["links", Link2, "Links"],
+                ["saved", Star, "Saved"],
                 ["layers", Layers, "Layers"],
               ] as const
             ).map(([k, Icon, lbl]) => (
@@ -963,17 +1716,17 @@ export function ProEditor({
           {drawerOpen && (
           <div className="ed-drawer">
             <div className="flex items-center justify-between border-b border-border px-4 py-3">
-              <h2 className="font-display text-xl leading-none text-foreground">{leftTab === "templates" ? "Skin templates" : leftTab === "elements" ? "Add elements" : leftTab === "logos" ? "Tech logos" : "Your layers"}</h2>
+              <h2 className="font-display text-xl leading-none text-foreground">{leftTab === "templates" ? "Skin templates" : leftTab === "elements" ? "Add elements" : leftTab === "media" ? "Media & Games" : leftTab === "logos" ? "Tech logos" : leftTab === "links" ? "Custom links" : leftTab === "saved" ? "Favorite folder" : "Your layers"}</h2>
               <button onClick={() => setDrawerOpen(false)} aria-label="Close library" className="rounded-md p-1 text-muted-foreground hover:bg-muted"><X size={14}/></button>
             </div>
-            {(leftTab === "elements" || leftTab === "logos") && (
+            {(leftTab === "elements" || leftTab === "logos" || leftTab === "links" || leftTab === "saved") && (
               <div className="p-3 pb-2">
                 <div className="flex items-center gap-2 rounded-xl border border-border bg-card px-2.5 py-1.5">
                   <Search className="h-3.5 w-3.5 text-muted-foreground" />
                   <input
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder={leftTab === "logos" ? "Search 24 logos…" : "Search elements…"}
+                    placeholder={leftTab === "logos" ? `Search ${TECH_LOGOS.length} real logos…` : leftTab === "links" ? `Search ${LINK_PLATFORMS.length} platforms…` : leftTab === "saved" ? "Search saved favorites…" : "Search elements…"}
                     className="w-full bg-transparent text-xs text-foreground outline-hidden placeholder:text-muted-foreground"
                   />
                 </div>
@@ -982,62 +1735,900 @@ export function ProEditor({
 
             <div className="flex-1 overflow-y-auto p-3 pt-1">
               {leftTab === "elements" && (
-                <div className="space-y-1.5">
-                  <p className="pb-1 text-[10px] text-muted-foreground">Click or drag onto canvas</p>
+                <div className="space-y-2">
+                  <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-primary/55 bg-primary/[0.08] py-2.5 text-xs font-semibold text-primary hover:bg-primary/15 transition">
+                    <ImagePlus className="h-4 w-4" />
+                    Import Custom Image / GIF
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) void importImageFile(file);
+                        e.currentTarget.value = "";
+                      }}
+                    />
+                  </label>
+                  <p className="text-[10px] text-muted-foreground">Click or drag onto canvas</p>
                   <div className="grid grid-cols-2 gap-2">
                     {filteredElements.map((item) => {
                       const Ico = item.icon;
+                      const favId = `element:${item.kind}`;
+                      const starred = isFavorited(favId);
                       return (
-                        <button
-                          key={item.kind}
-                          draggable
-                          onDragStart={(e) =>
-                            e.dataTransfer.setData(
-                              "application/gitskin-item",
-                              JSON.stringify({ kind: item.kind })
-                            )
-                          }
-                          onClick={() => placeNode(item.kind)}
-                          className="flex flex-col items-start rounded-xl border border-border bg-card p-2.5 text-left transition hover:border-primary/50 hover:bg-primary/10 cursor-grab active:cursor-grabbing"
-                        >
-                          <div className="flex w-full items-center justify-between">
-                            <Ico className="h-4 w-4 text-primary" />
-                            <Plus className="h-3 w-3 text-muted-foreground" />
-                          </div>
-                          <span className="mt-2 text-xs font-semibold text-foreground">{item.title}</span>
-                          <span className="text-[10px] leading-tight text-muted-foreground">{item.sub}</span>
-                        </button>
+                        <div key={item.kind} className="group relative">
+                          <button
+                            draggable
+                            onDragStart={(e) =>
+                              e.dataTransfer.setData(
+                                "application/gitskin-item",
+                                JSON.stringify({ kind: item.kind })
+                              )
+                            }
+                            onClick={() => placeNode(item.kind)}
+                            className="flex w-full flex-col items-start rounded-xl border border-border bg-card p-2.5 text-left transition hover:border-primary/50 hover:bg-primary/10 cursor-grab active:cursor-grabbing"
+                          >
+                            <div className="flex w-full items-center justify-between pr-4">
+                              <Ico className="h-4 w-4 text-primary" />
+                              <Plus className="h-3 w-3 text-muted-foreground" />
+                            </div>
+                            <span className="mt-2 text-xs font-semibold text-foreground">{item.title}</span>
+                            <span className="text-[10px] leading-tight text-muted-foreground">{item.sub}</span>
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={starred ? `Remove ${item.title} from favorites` : `Save ${item.title} to favorites`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void toggleFavorite({
+                                id: favId,
+                                kind: "element",
+                                label: item.title,
+                                subtitle: item.sub,
+                                payload: { elementKind: item.kind },
+                              });
+                            }}
+                            className={`absolute right-1.5 top-1.5 rounded-md p-1 transition cursor-pointer ${
+                              starred
+                                ? "text-amber-400"
+                                : "text-muted-foreground/60 hover:text-amber-400"
+                            }`}
+                          >
+                            <Star className={`h-3 w-3 ${starred ? "fill-amber-400" : ""}`} />
+                          </button>
+                        </div>
                       );
                     })}
                   </div>
                 </div>
               )}
 
-              {leftTab === "logos" && (
-                <div className="grid grid-cols-2 gap-2">
-                  {filteredLogos.map((lg) => (
-                    <button
-                      key={lg.id}
-                      draggable
-                      onDragStart={(e) =>
-                        e.dataTransfer.setData(
-                          "application/gitskin-item",
-                          JSON.stringify({ kind: "tech", techId: lg.id })
-                        )
-                      }
-                      onClick={() => placeNode("tech", lg.id)}
-                      className="flex items-center gap-2 rounded-xl border border-border bg-card px-2.5 py-2.5 text-left transition hover:border-primary/50 cursor-grab active:cursor-grabbing"
-                    >
-                      <svg
-                        width="17"
-                        height="17"
-                        viewBox="0 0 24 24"
-                        className="shrink-0"
-                        dangerouslySetInnerHTML={{ __html: lg.paths(lg.defaultColor) }}
+              {leftTab === "media" && (
+                <div className="space-y-4 pt-2">
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-semibold text-foreground">Import Image</div>
+                    <label className="flex cursor-pointer flex-col items-center gap-1 rounded-xl border border-dashed border-primary/55 bg-primary/[0.08] py-4 text-xs font-semibold text-primary hover:bg-primary/15 transition">
+                      <ImagePlus className="h-5 w-5" />
+                      Upload PNG, JPG, WebP, GIF, SVG
+                      <span className="text-[10px] font-normal text-muted-foreground">Or drag a file onto the canvas</span>
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) void importImageFile(file);
+                          e.currentTarget.value = "";
+                        }}
                       />
-                      <span className="truncate text-[11px] font-medium text-foreground">{lg.label}</span>
+                    </label>
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-semibold text-foreground">Animated GIFs</span>
+                      <span className="font-mono text-[10px] text-muted-foreground">{ANIMATED_GIF_ASSETS.length}</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {ANIMATED_GIF_ASSETS.map((gif) => (
+                        <div
+                          key={gif.id}
+                          draggable
+                          onDragStart={(e) =>
+                            e.dataTransfer.setData(
+                              "application/gitskin-item",
+                              JSON.stringify({ kind: "gif", gifId: gif.id }),
+                            )
+                          }
+                          className="group overflow-hidden rounded-xl border border-border bg-card transition hover:border-primary/60"
+                        >
+                          <button
+                            onClick={() => placeGifAsset(gif)}
+                            className="block w-full text-left cursor-pointer"
+                            title={`Add ${gif.title} GIF`}
+                          >
+                            <img
+                              src={gif.publicUrl}
+                              alt={gif.title}
+                              style={{ imageRendering: "pixelated" }}
+                              className="aspect-[16/9] w-full bg-[#0d1117] object-contain"
+                            />
+                            <div className="px-2 pt-1.5 pb-1">
+                              <div className="truncate text-[11px] font-bold text-foreground">{gif.title}</div>
+                              <div className="truncate text-[9.5px] text-muted-foreground">{gif.subtitle}</div>
+                            </div>
+                          </button>
+                          <div className="flex items-center justify-between border-t border-border/60 px-2 py-1">
+                            <button
+                              onClick={() => placeGifAsset(gif)}
+                              className="text-[10px] font-semibold text-primary hover:underline cursor-pointer"
+                            >
+                              + Add
+                            </button>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                aria-label={isFavorited(`gif:${gif.id}`) ? `Remove ${gif.title} from favorites` : `Save ${gif.title} to favorites`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void toggleFavorite({
+                                    id: `gif:${gif.id}`,
+                                    kind: "gif",
+                                    label: gif.title,
+                                    subtitle: gif.subtitle,
+                                    payload: { gifId: gif.id },
+                                  });
+                                }}
+                                className={`cursor-pointer ${
+                                  isFavorited(`gif:${gif.id}`)
+                                    ? "text-amber-400"
+                                    : "text-muted-foreground hover:text-amber-400"
+                                }`}
+                              >
+                                <Star className={`h-3 w-3 ${isFavorited(`gif:${gif.id}`) ? "fill-amber-400" : ""}`} />
+                              </button>
+                              <a
+                                href={gif.publicUrl}
+                                download={`${gif.id}.gif`}
+                                title={`Download ${gif.id}.gif`}
+                                className="text-muted-foreground hover:text-foreground"
+                              >
+                                <Download className="h-3 w-3" />
+                              </a>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-semibold text-foreground">Code Computer SVGs</span>
+                      <span className="font-mono text-[10px] text-muted-foreground">{COMPUTER_VARIANTS.length}</span>
+                    </div>
+                    <div className="space-y-1.5">
+                      {COMPUTER_VARIANTS.map((v) => {
+                        const favId = `computer:${v.id}`;
+                        const starred = isFavorited(favId);
+                        return (
+                          <div key={v.id} className="flex items-center gap-1 rounded-xl border border-border bg-card px-2 py-1.5 transition hover:border-primary/60">
+                            <button
+                              draggable
+                              onDragStart={(e) =>
+                                e.dataTransfer.setData(
+                                  "application/gitskin-item",
+                                  JSON.stringify({ kind: "computer", extra: v.id }),
+                                )
+                              }
+                              onClick={() => placeNode("computer", undefined, undefined, v.id)}
+                              className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-grab active:cursor-grabbing"
+                            >
+                              <MonitorPlay className="h-4 w-4 shrink-0 text-primary" />
+                              <div className="min-w-0 flex-1">
+                                <div className="truncate text-xs font-semibold text-foreground">{v.label}</div>
+                                <div className="truncate text-[10px] text-muted-foreground">{v.subtitle}</div>
+                              </div>
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={starred ? `Remove ${v.label} from favorites` : `Save ${v.label} to favorites`}
+                              onClick={() =>
+                                void toggleFavorite({
+                                  id: favId,
+                                  kind: "computer",
+                                  label: v.label,
+                                  subtitle: v.subtitle,
+                                  payload: { variant: v.id },
+                                })
+                              }
+                              className={`rounded p-1 cursor-pointer ${starred ? "text-amber-400" : "text-muted-foreground/60 hover:text-amber-400"}`}
+                            >
+                              <Star className={`h-3 w-3 ${starred ? "fill-amber-400" : ""}`} />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-semibold text-foreground">Contribution Scenes</span>
+                      <span className="font-mono text-[10px] text-muted-foreground">2</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        draggable
+                        onDragStart={(e) =>
+                          e.dataTransfer.setData("application/gitskin-item", JSON.stringify({ kind: "city" }))
+                        }
+                        onClick={() => placeNode("city")}
+                        className="flex items-center gap-1.5 rounded-xl border border-border bg-card px-2 py-2 text-left text-[11px] font-semibold text-foreground transition hover:border-primary/60 cursor-grab active:cursor-grabbing"
+                      >
+                        <Sparkles className="h-3.5 w-3.5 shrink-0 text-primary" />
+                        <span className="truncate">3D City</span>
+                      </button>
+                      <button
+                        draggable
+                        onDragStart={(e) =>
+                          e.dataTransfer.setData("application/gitskin-item", JSON.stringify({ kind: "pond" }))
+                        }
+                        onClick={() => placeNode("pond")}
+                        className="flex items-center gap-1.5 rounded-xl border border-border bg-card px-2 py-2 text-left text-[11px] font-semibold text-foreground transition hover:border-primary/60 cursor-grab active:cursor-grabbing"
+                      >
+                        <Fish className="h-3.5 w-3.5 shrink-0 text-primary" />
+                        <span className="truncate">Koi Pond</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-semibold text-foreground">Contribution Games</span>
+                      <span className="font-mono text-[10px] text-muted-foreground">{CONTRIBUTION_GAMES.length}</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {CONTRIBUTION_GAMES.map((g) => (
+                        <button
+                          key={g.id}
+                          draggable
+                          onDragStart={(e) =>
+                            e.dataTransfer.setData(
+                              "application/gitskin-item",
+                              JSON.stringify({ kind: g.id }),
+                            )
+                          }
+                          onClick={() => selectContributionGame(g.id)}
+                          className="flex items-center gap-1.5 rounded-xl border border-border bg-card px-2 py-2 text-left text-[11px] font-semibold text-foreground transition hover:border-primary/60 cursor-grab active:cursor-grabbing"
+                        >
+                          <Gamepad2 className="h-3.5 w-3.5 shrink-0 text-primary" />
+                          <span className="truncate">{g.short}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {leftTab === "logos" && (
+                <div className="space-y-3">
+                  {/* Third-party custom logo import */}
+                  <label className="flex cursor-pointer flex-col items-center gap-1 rounded-xl border border-dashed border-primary/55 bg-primary/[0.08] py-3 text-center text-xs font-semibold text-primary hover:bg-primary/15 transition">
+                    <ImagePlus className="h-4 w-4" />
+                    Import Custom Logo / GIF
+                    <span className="text-[9.5px] font-normal text-muted-foreground">PNG, SVG, GIF, WebP, JPG, ICO, any image</span>
+                    <input
+                      type="file"
+                      accept="image/*,.png,.jpg,.jpeg,.webp,.gif,.svg,.ico,.avif,.bmp,.tif,.tiff"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) void importCustomLogoFile(file);
+                        e.currentTarget.value = "";
+                      }}
+                    />
+                  </label>
+
+                  {/* Style / Quality pills */}
+                  <div className="space-y-1">
+                    <div className="text-[10px] font-semibold text-muted-foreground">Logo quality &amp; style</div>
+                    <div className="flex flex-wrap gap-1">
+                      {LOGO_STYLES.map((st) => (
+                        <button
+                          key={st.id}
+                          onClick={() => setLogoStyleChoice(st.id)}
+                          className={`rounded-md border px-2 py-1 text-[10px] font-semibold cursor-pointer transition ${
+                            logoStyleChoice === st.id
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border bg-card text-foreground hover:border-primary/50"
+                          }`}
+                        >
+                          {st.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Static / Animated mode */}
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[10px] font-semibold text-muted-foreground">
+                      <span>Motion mode</span>
+                      <div className="flex rounded-md border border-border bg-muted p-0.5">
+                        <button
+                          onClick={() => setLogoMotionChoice("static")}
+                          className={`rounded px-1.5 py-0.5 text-[9.5px] font-semibold cursor-pointer ${logoMotionChoice === "static" ? "bg-card text-foreground" : "text-muted-foreground"}`}
+                        >
+                          Static
+                        </button>
+                        <button
+                          onClick={() => setLogoMotionChoice(logoMotionChoice === "static" ? "pulse" : logoMotionChoice)}
+                          className={`rounded px-1.5 py-0.5 text-[9.5px] font-semibold cursor-pointer ${logoMotionChoice !== "static" ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
+                        >
+                          Animated
+                        </button>
+                      </div>
+                    </div>
+                    {logoMotionChoice !== "static" && (
+                      <div className="flex flex-wrap gap-1">
+                        {LOGO_MOTIONS.filter((m) => m.id !== "static").map((m) => (
+                          <button
+                            key={m.id}
+                            onClick={() => setLogoMotionChoice(m.id)}
+                            className={`rounded-md border px-2 py-0.5 text-[9.5px] font-semibold cursor-pointer ${
+                              logoMotionChoice === m.id
+                                ? "border-primary bg-primary/15 text-primary"
+                                : "border-border bg-card text-muted-foreground"
+                            }`}
+                          >
+                            {m.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Category chips */}
+                  <div className="flex flex-wrap gap-1">
+                    {(["All", ...TECH_LOGO_CATEGORIES] as const).map((cat) => (
+                      <button
+                        key={cat}
+                        onClick={() => setLogoCategory(cat)}
+                        className={`rounded-full border px-2 py-0.5 text-[9.5px] font-medium cursor-pointer ${
+                          logoCategory === cat
+                            ? "border-foreground bg-foreground text-background"
+                            : "border-border bg-card text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Real brand logo tiles */}
+                  <div className="grid grid-cols-2 gap-2">
+                    {filteredLogos.map((lg) => {
+                      const prev = renderTechLogoSvg(lg, {
+                        style: logoStyleChoice,
+                        color: lg.defaultColor,
+                        uid: `lib-${lg.id}-${logoStyleChoice}`,
+                      });
+                      const animClass =
+                        logoMotionChoice === "shimmer"
+                          ? "logo-anim-shimmer-wrap"
+                          : logoMotionChoice === "scan"
+                            ? "logo-anim-scan-wrap"
+                            : "";
+                      const innerAnimClass =
+                        logoMotionChoice !== "static" && logoMotionChoice !== "shimmer" && logoMotionChoice !== "scan"
+                          ? `logo-anim-${logoMotionChoice}`
+                          : "";
+                      const favId = `logo:${lg.id}`;
+                      const starred = isFavorited(favId);
+                      return (
+                        <div key={lg.id} className="relative flex items-center gap-1 rounded-xl border border-border bg-card px-2 py-2 transition hover:border-primary/55">
+                          <button
+                            draggable
+                            onDragStart={(e) =>
+                              e.dataTransfer.setData(
+                                "application/gitskin-item",
+                                JSON.stringify({ kind: "tech", techId: lg.id })
+                              )
+                            }
+                            onClick={() => placeNode("tech", lg.id)}
+                            className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-grab active:cursor-grabbing"
+                          >
+                            <span
+                              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#0d1117] ${animClass}`}
+                              style={{ color: lg.brandColor }}
+                            >
+                              <svg
+                                width="17"
+                                height="17"
+                                viewBox="-3 -3 30 30"
+                                className={innerAnimClass}
+                                dangerouslySetInnerHTML={{
+                                  __html: `${prev.defs ? `<defs>${prev.defs}</defs>` : ""}<g${prev.filterAttr}>${prev.markup}</g>`,
+                                }}
+                              />
+                            </span>
+                            <span className="min-w-0 flex-1 truncate text-[11px] font-medium text-foreground">{lg.label}</span>
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={starred ? `Remove ${lg.label} from favorites` : `Save ${lg.label} to favorites`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void toggleFavorite({
+                                id: favId,
+                                kind: "logo",
+                                label: lg.label,
+                                subtitle: lg.category,
+                                payload: { techId: lg.id },
+                              });
+                            }}
+                            className={`shrink-0 rounded p-0.5 cursor-pointer ${starred ? "text-amber-400" : "text-muted-foreground/50 hover:text-amber-400"}`}
+                          >
+                            <Star className={`h-3 w-3 ${starred ? "fill-amber-400" : ""}`} />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {leftTab === "links" && (
+                <div className="space-y-4">
+                  <form
+                    onSubmit={handleAddLinkFromForm}
+                    className="space-y-2.5 rounded-xl border border-primary/35 bg-primary/[0.06] p-3"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-foreground">Add Custom Link</span>
+                      <span className="font-mono text-[9.5px] text-primary">SVG + README</span>
+                    </div>
+                    <select
+                      aria-label="Link platform"
+                      value={linkPlatformDraft}
+                      onChange={(e) => {
+                        const next = e.target.value as LinkPlatform;
+                        setLinkPlatformDraft(next);
+                        if (!linkLabelTouched) setLinkLabelDraft(getLinkPlatform(next).label);
+                      }}
+                      className="w-full rounded-lg border border-border bg-card px-2 py-1.5 text-xs text-foreground"
+                    >
+                      {LINK_PLATFORMS.map((pl) => (
+                        <option key={pl.id} value={pl.id}>
+                          {pl.label} ({pl.category})
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      aria-label="Link URL"
+                      value={linkUrlDraft}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setLinkUrlDraft(val);
+                        setLinkFormError("");
+                        if (val.includes(".") || val.includes("@")) {
+                          const detected = detectPlatformFromUrl(val);
+                          if (detected !== "custom" && (linkPlatformDraft === "custom" || linkPlatformDraft === "portfolio")) {
+                            setLinkPlatformDraft(detected);
+                            if (!linkLabelTouched) setLinkLabelDraft(getLinkPlatform(detected).label);
+                          }
+                        }
+                      }}
+                      placeholder={getLinkPlatform(linkPlatformDraft).placeholder}
+                      className="w-full rounded-lg border border-border bg-card px-2.5 py-1.5 font-mono text-[11px] text-foreground outline-hidden focus:border-primary"
+                    />
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <input
+                        aria-label="Link label"
+                        value={linkLabelDraft}
+                        onChange={(e) => {
+                          setLinkLabelTouched(true);
+                          setLinkLabelDraft(e.target.value);
+                        }}
+                        placeholder={getLinkPlatform(linkPlatformDraft).label}
+                        className="rounded-lg border border-border bg-card px-2 py-1.5 text-[11px] text-foreground outline-hidden focus:border-primary"
+                      />
+                      <input
+                        aria-label="Link handle or subtitle"
+                        value={linkSubtitleDraft}
+                        onChange={(e) => setLinkSubtitleDraft(e.target.value)}
+                        placeholder="@handle (optional)"
+                        className="rounded-lg border border-border bg-card px-2 py-1.5 text-[11px] text-foreground outline-hidden focus:border-primary"
+                      />
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {LINK_STYLES.map((st) => (
+                        <button
+                          key={st.id}
+                          type="button"
+                          onClick={() => setLinkStyleDraft(st.id)}
+                          className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold cursor-pointer ${
+                            linkStyleDraft === st.id
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border bg-card text-foreground"
+                          }`}
+                        >
+                          {st.label}
+                        </button>
+                      ))}
+                    </div>
+                    {linkFormError && <p className="text-[10px] text-destructive">{linkFormError}</p>}
+                    <button
+                      type="submit"
+                      className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-primary py-2 text-xs font-bold text-primary-foreground hover:opacity-90 cursor-pointer"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Add Link to Canvas
                     </button>
-                  ))}
+                    <p className="text-[9.5px] leading-snug text-muted-foreground">
+                      Clickable inside exported SVGs and added as clickable badges in <code className="font-mono">README.md</code>.
+                    </p>
+                  </form>
+
+                  {canvasLinkNodes.length > 0 && (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px] font-semibold text-foreground">
+                        <span>Your Links</span>
+                        <span className="font-mono text-[10px] text-muted-foreground">{canvasLinkNodes.length}</span>
+                      </div>
+                      {canvasLinkNodes.map((ln) => {
+                        const meta = getLinkPlatform(ln.platform);
+                        const safe = sanitizeLinkUrl(ln.url);
+                        const active = selectedId === ln.id;
+                        return (
+                          <div
+                            key={ln.id}
+                            className={`flex items-center gap-2 rounded-lg border px-2 py-1.5 text-[11px] transition ${
+                              active ? "border-primary bg-primary/15" : "border-border bg-card"
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedId(ln.id);
+                                setInspectorTab("design");
+                                setInspectorOpen(true);
+                              }}
+                              className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer"
+                            >
+                              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#0d1117]">
+                                <svg
+                                  width="13"
+                                  height="13"
+                                  viewBox="0 0 24 24"
+                                  dangerouslySetInnerHTML={{
+                                    __html: renderLinkIconMarkup(meta, ln.iconColor || meta.brandColor),
+                                  }}
+                                />
+                              </span>
+                              <span className="min-w-0 flex-1">
+                                <span className={`block truncate font-semibold text-foreground ${!ln.visible ? "opacity-40 line-through" : ""}`}>{ln.label}</span>
+                                <span className="block truncate font-mono text-[9.5px] text-muted-foreground">{formatLinkHost(ln.url) || "No URL"}</span>
+                              </span>
+                            </button>
+                            {safe && (
+                              <a
+                                href={safe}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title={`Open ${safe}`}
+                                className="rounded p-1 text-muted-foreground hover:text-primary"
+                              >
+                                <ExternalLink className="h-3 w-3" />
+                              </a>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setScene((p) => ({
+                                  ...p,
+                                  nodes: p.nodes.map((x) => (x.id === ln.id ? ({ ...x, visible: !x.visible } as SceneNode) : x)),
+                                }))
+                              }
+                              title={ln.visible ? "Hide link" : "Show link"}
+                              className="rounded p-1 text-muted-foreground hover:text-primary cursor-pointer"
+                            >
+                              {ln.visible ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap gap-1">
+                      {(["All", ...LINK_CATEGORIES] as const).map((cat) => (
+                        <button
+                          key={cat}
+                          onClick={() => setLinkCategory(cat)}
+                          className={`rounded-full border px-2 py-0.5 text-[9.5px] font-medium cursor-pointer ${
+                            linkCategory === cat
+                              ? "border-foreground bg-foreground text-background"
+                              : "border-border bg-card text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          {cat}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {filteredLinkPlatforms.map((pl) => {
+                        const favId = `link:${pl.id}`;
+                        const starred = isFavorited(favId);
+                        return (
+                          <div key={pl.id} className="flex items-center gap-1 rounded-xl border border-border bg-card px-2 py-2 transition hover:border-primary/55">
+                            <button
+                              draggable
+                              onDragStart={(e) =>
+                                e.dataTransfer.setData(
+                                  "application/gitskin-item",
+                                  JSON.stringify({ kind: "link", extra: pl.id }),
+                                )
+                              }
+                              onClick={() =>
+                                placeCustomLink({
+                                  platform: pl.id,
+                                  label: pl.label,
+                                  url: pl.placeholder,
+                                  linkStyle: linkStyleDraft,
+                                })
+                              }
+                              className="flex min-w-0 flex-1 items-center gap-1.5 text-left cursor-grab active:cursor-grabbing"
+                            >
+                              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#0d1117]">
+                                <svg
+                                  width="13"
+                                  height="13"
+                                  viewBox="0 0 24 24"
+                                  dangerouslySetInnerHTML={{
+                                    __html: renderLinkIconMarkup(pl, pl.brandColor),
+                                  }}
+                                />
+                              </span>
+                              <span className="min-w-0 flex-1 truncate text-[10.5px] font-medium text-foreground">{pl.label}</span>
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={starred ? `Remove ${pl.label} from favorites` : `Save ${pl.label} to favorites`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void toggleFavorite({
+                                  id: favId,
+                                  kind: "link",
+                                  label: pl.label,
+                                  subtitle: pl.category,
+                                  payload: { platform: pl.id },
+                                });
+                              }}
+                              className={`shrink-0 rounded p-0.5 cursor-pointer ${starred ? "text-amber-400" : "text-muted-foreground/50 hover:text-amber-400"}`}
+                            >
+                              <Star className={`h-3 w-3 ${starred ? "fill-amber-400" : ""}`} />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {leftTab === "saved" && (
+                <div className="space-y-3">
+                  {/* Create custom favorite folder */}
+                  <form onSubmit={createFavFolder} className="space-y-2 rounded-xl border border-border bg-muted/40 p-2.5">
+                    <div className="flex items-center justify-between text-[10.5px] font-semibold text-foreground">
+                      <span className="flex items-center gap-1.5">
+                        <Folder className="h-3.5 w-3.5 text-amber-400" />
+                        Favorite Folders
+                      </span>
+                      <span className="font-mono text-[9.5px] text-muted-foreground">{favorites.items.length} saved</span>
+                    </div>
+                    <div className="flex gap-1.5">
+                      <input
+                        aria-label="New favorite folder name"
+                        value={newFolderName}
+                        onChange={(e) => setNewFolderName(e.target.value)}
+                        placeholder="New folder (e.g. Banner)"
+                        className="min-w-0 flex-1 rounded-lg border border-border bg-card px-2 py-1 text-[11px] text-foreground outline-hidden focus:border-primary"
+                      />
+                      <button
+                        type="submit"
+                        className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-primary px-2.5 py-1 text-[10.5px] font-bold text-primary-foreground cursor-pointer"
+                      >
+                        <FolderPlus className="h-3 w-3" />
+                        Add
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+                      <span>Save stars to:</span>
+                      <select
+                        aria-label="Default favorite folder"
+                        value={saveTargetFolder}
+                        onChange={(e) => setSaveTargetFolder(e.target.value)}
+                        className="min-w-0 flex-1 rounded-md border border-border bg-card px-1.5 py-0.5 text-[10px] text-foreground"
+                      >
+                        {favorites.folders.map((folder) => (
+                          <option key={folder} value={folder}>{folder}</option>
+                        ))}
+                      </select>
+                    </div>
+                    {favError && <p className="text-[10px] text-destructive">{favError}</p>}
+                  </form>
+
+                  {/* Folder filter pills */}
+                  <div className="flex flex-wrap gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setActiveFavFolder("All")}
+                      className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold cursor-pointer ${
+                        activeFavFolder === "All"
+                          ? "border-foreground bg-foreground text-background"
+                          : "border-border bg-card text-muted-foreground"
+                      }`}
+                    >
+                      All ({favorites.items.length})
+                    </button>
+                    {favorites.folders.map((folder) => {
+                      const count = favorites.items.filter((i) => i.folder.toLowerCase() === folder.toLowerCase()).length;
+                      const isCustom = folder.toLowerCase() !== DEFAULT_FAVORITE_FOLDER.toLowerCase();
+                      return (
+                        <div key={folder} className="inline-flex items-center">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveFavFolder(folder);
+                              setSaveTargetFolder(folder);
+                            }}
+                            className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold cursor-pointer ${
+                              activeFavFolder.toLowerCase() === folder.toLowerCase()
+                                ? "border-primary bg-primary text-primary-foreground"
+                                : "border-border bg-card text-foreground hover:border-primary/50"
+                            }`}
+                          >
+                            {folder} ({count})
+                          </button>
+                          {isCustom && (
+                            <button
+                              type="button"
+                              aria-label={`Delete folder ${folder}`}
+                              onClick={() => void deleteFavFolder(folder)}
+                              className="ml-0.5 rounded p-0.5 text-muted-foreground hover:text-destructive cursor-pointer"
+                            >
+                              <X className="h-2.5 w-2.5" />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Quick save currently selected canvas component */}
+                  {selectedNode && (
+                    <button
+                      type="button"
+                      onClick={() => showToastSaveSelected(selectedNode)}
+                      className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-amber-400/60 bg-amber-400/10 py-2 text-[11px] font-semibold text-amber-300 hover:bg-amber-400/20 cursor-pointer"
+                    >
+                      <Star className={`h-3.5 w-3.5 ${isFavorited(`node:${selectedNode.id}`) ? "fill-amber-400" : ""}`} />
+                      {isFavorited(`node:${selectedNode.id}`)
+                        ? `Remove "${selectedNode.name}"`
+                        : `Save "${selectedNode.name}" to ${saveTargetFolder}`}
+                    </button>
+                  )}
+
+                  {/* Saved favorite items list */}
+                  {filteredFavorites.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-border p-4 text-center text-[11px] text-muted-foreground">
+                      <Star className="mx-auto mb-1.5 h-5 w-5 text-amber-400/60" />
+                      Click the <b className="text-foreground">★</b> icon on any element, GIF, logo, link, template, or selected layer to save it here.
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {filteredFavorites.map((fav) => {
+                        const gifAsset = fav.kind === "gif" ? ANIMATED_GIF_ASSETS.find((g) => g.id === fav.payload.gifId) : undefined;
+                        const techLogo = fav.kind === "logo" && fav.payload.techId ? TECH_LOGOS.find((t) => t.id === fav.payload.techId) : undefined;
+                        const linkMeta = fav.kind === "link" && fav.payload.platform ? getLinkPlatform(fav.payload.platform as LinkPlatform) : undefined;
+                        const techPreview = techLogo
+                          ? renderTechLogoSvg(techLogo, { style: "brand", color: techLogo.defaultColor, uid: `fav-${techLogo.id}` })
+                          : null;
+                        return (
+                          <div
+                            key={fav.id}
+                            draggable
+                            onDragStart={(e) =>
+                              e.dataTransfer.setData(
+                                "application/gitskin-item",
+                                JSON.stringify({ kind: "favorite", favoriteId: fav.id }),
+                              )
+                            }
+                            className="space-y-1.5 rounded-xl border border-border bg-card p-2 transition hover:border-primary/60"
+                          >
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => placeFavoriteItem(fav)}
+                                className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer"
+                                title={`Add ${fav.label} to canvas`}
+                              >
+                                {gifAsset ? (
+                                  <img
+                                    src={gifAsset.publicUrl}
+                                    alt={fav.label}
+                                    style={{ imageRendering: "pixelated" }}
+                                    className="h-9 w-12 shrink-0 rounded-md bg-[#0d1117] object-contain"
+                                  />
+                                ) : techPreview ? (
+                                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#0d1117]">
+                                    <svg
+                                      width="16"
+                                      height="16"
+                                      viewBox="-3 -3 30 30"
+                                      dangerouslySetInnerHTML={{
+                                        __html: `${techPreview.defs ? `<defs>${techPreview.defs}</defs>` : ""}<g${techPreview.filterAttr}>${techPreview.markup}</g>`,
+                                      }}
+                                    />
+                                  </span>
+                                ) : linkMeta ? (
+                                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#0d1117]">
+                                    <svg
+                                      width="15"
+                                      height="15"
+                                      viewBox="0 0 24 24"
+                                      dangerouslySetInnerHTML={{ __html: renderLinkIconMarkup(linkMeta, linkMeta.brandColor) }}
+                                    />
+                                  </span>
+                                ) : (
+                                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-muted text-amber-400">
+                                    <Star className="h-4 w-4 fill-amber-400" />
+                                  </span>
+                                )}
+                                <span className="min-w-0 flex-1">
+                                  <span className="block truncate text-[11px] font-semibold text-foreground">{fav.label}</span>
+                                  <span className="block truncate text-[9.5px] text-muted-foreground">
+                                    {fav.kind} {fav.subtitle ? `· ${fav.subtitle}` : ""}
+                                  </span>
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={`Remove ${fav.label} from favorites`}
+                                onClick={() => void toggleFavorite(fav)}
+                                className="rounded p-1 text-muted-foreground hover:text-destructive cursor-pointer"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                            <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-1.5">
+                              <select
+                                aria-label={`Folder for ${fav.label}`}
+                                value={fav.folder}
+                                onChange={(e) => void moveFavoriteToFolder(fav.id, e.target.value)}
+                                className="min-w-0 flex-1 rounded-md border border-border bg-muted/40 px-1.5 py-0.5 text-[10px] text-foreground"
+                              >
+                                {favorites.folders.map((folder) => (
+                                  <option key={folder} value={folder}>{folder}</option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() => placeFavoriteItem(fav)}
+                                className="shrink-0 rounded-md bg-primary/15 px-2 py-0.5 text-[10px] font-bold text-primary hover:bg-primary/25 cursor-pointer"
+                              >
+                                + Use
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1070,44 +2661,68 @@ export function ProEditor({
 
                     ] as const
                   ).map(([key, title, sub]) => (
-                    <button
-                      key={key}
-                      aria-label={key === "blank" ? "Start a blank design" : undefined}
-                      onClick={() => {
-                        const preset = buildAtomicPreset(key);
-                        commit(preset);
-                        setSkinName(title);
-                        setSelectedId(null);
-                        setIsolatedNodeId(null);
-                        setEditingTextId(null);
-                        if (key === "blank") {
-                          setLeftTab("elements");
-                          setInspectorOpen(false);
-                          setSearchQuery("");
-                        }
-                        if (window.matchMedia("(max-width: 760px)").matches) setDrawerOpen(false);
-                        showToast(key === "blank" ? "Blank design ready. Add your first element; Undo restores the previous canvas." : `Loaded "${title}"`, true);
-                      }}
-                      className="ed-template w-full overflow-hidden rounded-xl border border-border bg-card text-left transition hover:border-primary/55 cursor-pointer group"
-                    >
-                      {key !== "blank" ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={`/api/render?slug=${encodeURIComponent(key)}&username=${encodeURIComponent(stats.username)}&block=scene`}
-                          alt={title}
-                          loading="lazy"
-                          className="aspect-[16/9] w-full border-b border-border bg-card object-cover object-top transition group-hover:scale-[1.02]"
-                        />
-                      ) : (
-                        <div className="flex aspect-[16/9] w-full items-center justify-center border-b border-dashed border-border bg-card text-xs font-mono text-muted-foreground">
-                          + Blank Canvas
-                        </div>
-                      )}
-                      <div className="p-2">
-                        <div className="text-xs font-bold text-foreground">{title}</div>
-                        <div className="text-[10px] text-muted-foreground">{sub}</div>
+                      <div key={key} className="relative group">
+                        <button
+                          aria-label={key === "blank" ? "Start a blank design" : undefined}
+                          onClick={() => {
+                            const preset = buildAtomicPreset(key);
+                            commit(preset);
+                            setSkinName(title);
+                            setSelectedId(null);
+                            setIsolatedNodeId(null);
+                            setEditingTextId(null);
+                            if (key === "blank") {
+                              setLeftTab("elements");
+                              setInspectorOpen(false);
+                              setSearchQuery("");
+                            }
+                            if (window.matchMedia("(max-width: 760px)").matches) setDrawerOpen(false);
+                            showToast(key === "blank" ? "Blank design ready. Add your first element; Undo restores the previous canvas." : `Loaded "${title}"`, true);
+                          }}
+                          className="ed-template w-full overflow-hidden rounded-xl border border-border bg-card text-left transition hover:border-primary/55 cursor-pointer"
+                        >
+                          {key !== "blank" ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={`/api/render?slug=${encodeURIComponent(key)}&username=${encodeURIComponent(stats.username)}&block=scene`}
+                              alt={title}
+                              loading="lazy"
+                              className="aspect-[16/9] w-full border-b border-border bg-card object-cover object-top transition group-hover:scale-[1.02]"
+                            />
+                          ) : (
+                            <div className="flex aspect-[16/9] w-full items-center justify-center border-b border-dashed border-border bg-card text-xs font-mono text-muted-foreground">
+                              + Blank Canvas
+                            </div>
+                          )}
+                          <div className="p-2 pr-8">
+                            <div className="text-xs font-bold text-foreground">{title}</div>
+                            <div className="text-[10px] text-muted-foreground">{sub}</div>
+                          </div>
+                        </button>
+                        {key !== "blank" && (
+                          <button
+                            type="button"
+                            aria-label={isFavorited(`template:${key}`) ? `Remove ${title} from favorites` : `Save ${title} to favorites`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void toggleFavorite({
+                                id: `template:${key}`,
+                                kind: "template",
+                                label: title,
+                                subtitle: sub,
+                                payload: { templateKey: key },
+                              });
+                            }}
+                            className={`absolute bottom-2 right-2 rounded-md p-1 transition cursor-pointer ${
+                              isFavorited(`template:${key}`)
+                                ? "text-amber-400"
+                                : "text-muted-foreground/60 hover:text-amber-400"
+                            }`}
+                          >
+                            <Star className={`h-3.5 w-3.5 ${isFavorited(`template:${key}`) ? "fill-amber-400" : ""}`} />
+                          </button>
+                        )}
                       </div>
-                    </button>
                   ))}
                 </div>
               )}
@@ -1171,6 +2786,8 @@ export function ProEditor({
               selectedNode &&
               updateNode({ x: Math.round((scene.canvas.width - selectedNode.width) / 2) })
             }
+            isFavorited={selectedNode ? isFavorited(`node:${selectedNode.id}`) : false}
+            onToggleFavorite={() => selectedNode && showToastSaveSelected(selectedNode)}
           />}
 
           <main
@@ -1201,13 +2818,12 @@ export function ProEditor({
                   }}
                   className="relative shadow-lift"
                 >
-                  {/* Live Compiled SVG */}
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={svgDataUri}
-                    alt="Live Design Canvas"
-                    draggable={false}
-                    className="pointer-events-none block h-full w-full select-none"
+                  {/* Live Compiled SVG rendered inline so all 25 Google Fonts load immediately */}
+                  <div
+                    data-gitskin-stage="canvas"
+                    aria-label="Live Design Canvas"
+                    className="pointer-events-none block h-full w-full select-none [&>svg]:block [&>svg]:h-full [&>svg]:w-full"
+                    dangerouslySetInnerHTML={{ __html: inlinePreviewSvg }}
                   />
 
                   {/* Snap Guides */}
@@ -1376,6 +2992,8 @@ export function ProEditor({
             onUpdateNode={updateNode}
             onDeleteNode={() => selectedId && deleteNode(selectedId)}
             onSwitchToPro={() => { setEditorMode("pro"); setInspectorOpen(true); }}
+            onSelectGame={selectContributionGame}
+            onImportImage={(file) => void importImageFile(file)}
           />
         ) : (
           <ProInspector
@@ -1426,8 +3044,41 @@ export function ProEditor({
                 <div className="mb-3 font-mono text-[11px] text-muted-foreground">
                   {stats.username} / README.md
                 </div>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={svgDataUri} alt="GitHub README preview" className="h-auto w-full rounded-lg" />
+                <div
+                  data-gitskin-stage="github-preview"
+                  aria-label="GitHub README preview"
+                  className="h-auto w-full overflow-hidden rounded-lg [&>svg]:block [&>svg]:h-auto [&>svg]:w-full"
+                  dangerouslySetInnerHTML={{ __html: inlinePreviewSvg }}
+                />
+                {canvasLinkNodes.some((l) => l.visible && sanitizeLinkUrl(l.url)) && (
+                  <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                    {canvasLinkNodes
+                      .filter((l) => l.visible)
+                      .map((ln) => {
+                        const safe = sanitizeLinkUrl(ln.url);
+                        if (!safe) return null;
+                        const meta = getLinkPlatform(ln.platform);
+                        return (
+                          <a
+                            key={ln.id}
+                            href={safe}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-bold text-white transition hover:opacity-90"
+                            style={{ background: ln.iconColor || meta.brandColor }}
+                          >
+                            <svg
+                              width="12"
+                              height="12"
+                              viewBox="0 0 24 24"
+                              dangerouslySetInnerHTML={{ __html: renderLinkIconMarkup(meta, "#ffffff") }}
+                            />
+                            {ln.label}
+                          </a>
+                        );
+                      })}
+                  </div>
+                )}
               </div>
             </div>
           </div>

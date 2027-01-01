@@ -16,4 +16,21 @@ describe('Contribution city',()=>{
     expect(svg).toContain('0 WEEKS');
     expect(svg).not.toMatch(/NaN|Infinity/);
   });
+  it('scales building height and glow with contributions and includes moving cars',()=>{
+    const weeks: ContributionDay[][] = Array.from({length:52},(_,week)=>Array.from({length:7},(_,day)=>({
+      date:`w${week}-d${day}`,
+      count:week===5&&day===1 ? 2 : week===10&&day===3 ? 40 : 0,
+      level:(week===5&&day===1 ? 1 : week===10&&day===3 ? 4 : 0) as ContributionDay['level'],
+    })));
+    const svg=renderContributionCity({...options,weeks});
+    const low=Number(svg.match(/data-city-day="w5-d1" data-city-height="([^"]+)"/)?.[1]);
+    const high=Number(svg.match(/data-city-day="w10-d3" data-city-height="([^"]+)"/)?.[1]);
+    expect(high).toBeGreaterThan(low * 3);
+    expect(svg).toContain('data-city-day="w10-d3" data-city-height="' + high.toFixed(1) + '" data-city-glow="4"');
+    expect(svg).toContain('data-city-style="realistic"');
+    expect(svg).toContain('data-city-cars="true"');
+    expect((svg.match(/data-city-car="true"/g) ?? []).length).toBeGreaterThanOrEqual(6);
+    expect(svg).toContain('city-glow-strong-test');
+    expect(svg).not.toMatch(/NaN|Infinity|undefined/);
+  });
 });

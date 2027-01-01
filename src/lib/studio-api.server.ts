@@ -9,11 +9,18 @@ import {
   createOrder,
   getDraft,
   saveDraft,
+  getFavorites,
+  createFavoriteFolder,
+  deleteFavoriteFolder,
+  upsertFavoriteItem,
+  updateFavoriteItem,
+  deleteFavoriteItem,
 } from './store.server';
 import { fetchGitHubProfile } from './github.server';
 import { compileSceneSvg } from './scene-compiler';
 import { compileBlockSvg, compileFullSkinSvg } from './svg-compiler';
 import type { SkinRecord, OrderRecord } from '@/types/skin';
+import { DEFAULT_FAVORITE_FOLDER, type FavoriteItem } from '@/types/scene';
 
 const skinInput = z.object({
   id: z.string().optional(),
@@ -30,6 +37,15 @@ const skinInput = z.object({
   scene: z.object({}).passthrough().optional(),
 });
 
+const favoriteInput = z.object({
+  id: z.string().trim().min(1).max(160),
+  kind: z.enum(['element', 'gif', 'logo', 'link', 'computer', 'template', 'node']),
+  label: z.string().trim().min(1).max(80),
+  subtitle: z.string().max(120).optional(),
+  folder: z.string().trim().min(1).max(40).default(DEFAULT_FAVORITE_FOLDER),
+  payload: z.object({}).passthrough(),
+});
+
 const json = (data: unknown, status = 200) =>
   Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
 
@@ -39,6 +55,7 @@ export async function handleStudioApi(request: Request) {
     const path = url.pathname.split('/').filter(Boolean).slice(1);
     const kind = path[0];
     const id = path[1];
+    const sub = path[2];
 
     if (kind === 'github' && id && request.method === 'GET') {
       return json(await fetchGitHubProfile(id));
@@ -64,6 +81,46 @@ export async function handleStudioApi(request: Request) {
           'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data: https:; sandbox",
         },
       });
+    }
+
+    if (kind === 'favorites') {
+      if (request.method === 'GET') {
+        return json({ favorites: await getFavorites() });
+      }
+      if (id === 'folders') {
+        if (request.method === 'POST') {
+          const body = z.object({ name: z.string().trim().min(1).max(40) }).parse(await request.json());
+          return json({ favorites: await createFavoriteFolder(body.name) }, 201);
+        }
+        if (sub && request.method === 'DELETE') {
+          return json({ favorites: await deleteFavoriteFolder(decodeURIComponent(sub)) });
+        }
+      }
+      if (request.method === 'POST' && !id) {
+        const body = favoriteInput.parse(await request.json());
+        const item = {
+          ...body,
+          createdAt: new Date().toISOString(),
+        } as unknown as FavoriteItem;
+        return json({ favorites: await upsertFavoriteItem(item) }, 201);
+      }
+      if (id && request.method === 'PATCH') {
+        const body = z
+          .object({
+            folder: z.string().trim().min(1).max(40).optional(),
+            label: z.string().trim().min(1).max(80).optional(),
+          })
+          .parse(await request.json());
+        return json({
+          favorites: await updateFavoriteItem(decodeURIComponent(id), {
+            ...(body.folder !== undefined ? { folder: body.folder } : {}),
+            ...(body.label !== undefined ? { label: body.label } : {}),
+          }),
+        });
+      }
+      if (id && request.method === 'DELETE') {
+        return json({ favorites: await deleteFavoriteItem(decodeURIComponent(id)) });
+      }
     }
 
     if (kind === 'drafts') {

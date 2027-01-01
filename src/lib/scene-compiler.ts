@@ -1,4 +1,14 @@
 import { renderContributionCity } from "./contribution-city";
+import { renderContributionPond } from "./contribution-pond";
+import { renderContributionGame } from "./contribution-games";
+import { renderCodeComputer } from "./code-computer";
+import { renderLinkNodeSvg } from "./social-links";
+import {
+  renderDividerSvg,
+  renderLangBarSvg,
+  renderRepoCardSvg,
+  renderStatCardSvg,
+} from "./data-cards";
 import type { GitHubProfileData } from "@/types/skin";
 import type {
   AnimationSpec,
@@ -7,7 +17,7 @@ import type {
   SceneDocument,
   SceneNode,
 } from "@/types/scene";
-import { getTechLogo } from "./tech-logos";
+import { getTechLogo, renderTechLogoSvg } from "./tech-logos";
 
 function esc(value: unknown): string {
   return String(value ?? "")
@@ -98,39 +108,6 @@ function buildAnimCss(id: string, anim: AnimationSpec, speedMult: number): { css
     css,
     styleAttr: `transform-box:fill-box;transform-origin:center;animation:${kf} ${dur.toFixed(2)}s ${anim.easing} ${anim.delay.toFixed(2)}s ${iter} ${dir};`,
   };
-}
-
-function hashSeed(input: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < input.length; i++) {
-    h ^= input.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
-
-function spriteSvg(name: string, x: number, y: number, size: number, c1: string, c2: string): string {
-  const seed = hashSeed(name);
-  const n = 6;
-  const pad = 4;
-  const cell = (size - pad * 2) / n;
-  const out = [
-    `<rect x="${x}" y="${y}" width="${size}" height="${size}" rx="8" fill="#070d11" stroke="${c1}" stroke-opacity="0.45"/>`,
-  ];
-  for (let r = 0; r < n; r++) {
-    for (let c = 0; c < n / 2; c++) {
-      const bit = (seed >>> ((r * 3 + c) % 28)) & 3;
-      if (bit !== 0) {
-        const fill = bit & 1 ? c1 : c2;
-        for (const mc of [c, n - 1 - c]) {
-          out.push(
-            `<rect x="${(x + pad + mc * cell + 0.5).toFixed(1)}" y="${(y + pad + r * cell + 0.5).toFixed(1)}" width="${(cell - 1).toFixed(1)}" height="${(cell - 1).toFixed(1)}" rx="1.1" fill="${fill}" opacity="${bit & 2 ? "0.95" : "0.62"}"/>`
-          );
-        }
-      }
-    }
-  }
-  return out.join("");
 }
 
 function renderNodeBody(
@@ -248,7 +225,7 @@ function renderNodeBody(
           : node.customDataUri;
     const preserve = node.objectFit === "contain" ? "xMidYMid meet" : "xMidYMid slice";
     const imgEl = href
-      ? `<image width="${w}" height="${h}" preserveAspectRatio="${preserve}" clip-path="url(#${clip})" href="${href}"/>`
+      ? `<image width="${w}" height="${h}" preserveAspectRatio="${preserve}" clip-path="url(#${clip})" href="${esc(href)}"/>`
       : `<rect width="${w}" height="${h}" rx="${r}" fill="#111a20"/><text x="${w / 2}" y="${h / 2 + 5}" text-anchor="middle" fill="#64748b" font-family="monospace" font-size="11">${esc(node.altText || "IMAGE")}</text>`;
     const reticles = node.showReticles
       ? `<path d="M -5 9 L -5 -5 L 9 -5 M ${w - 9} -5 L ${w + 5} -5 L ${w + 5} 9 M -5 ${h - 9} L -5 ${h + 5} L 9 ${h + 5} M ${w - 9} ${h + 5} L ${w + 5} ${h + 5} L ${w + 5} ${h - 9}" fill="none" stroke="${esc(node.borderColor || "#34d399")}" stroke-width="1.5" opacity="0.8"/>`
@@ -257,186 +234,312 @@ function renderNodeBody(
   } else if (node.type === "tech_badge") {
     const logo = getTechLogo(node.techId);
     const sz = Math.max(12, Math.min(node.iconSize || 18, h - 6));
-    const iconSvg = logo.paths(node.iconColor || logo.defaultColor);
+    const logoStyle = node.logoStyle ?? "brand";
+    const logoMotion = node.logoMotion ?? "static";
+    const hasCustomIcon = !!node.customIconDataUri;
+    const motionDur = Math.max(0.7, 2.2 / Math.max(0.2, speedMult));
+    const accentCol = hasCustomIcon ? node.iconColor || "#22d3ee" : logo.brandColor;
+
+    let logoDef = "";
+    let logoMarkup = "";
+    let logoFilter = "";
+    if (hasCustomIcon) {
+      const cid = `tb-img-${id}`;
+      logoDef = `<clipPath id="${cid}"><rect x="0" y="0" width="24" height="24" rx="5"/></clipPath>`;
+      logoMarkup = `<image x="0" y="0" width="24" height="24" preserveAspectRatio="xMidYMid meet" clip-path="url(#${cid})" href="${esc(node.customIconDataUri)}"/>`;
+    } else {
+      const rendered = renderTechLogoSvg(logo, {
+        style: logoStyle,
+        color: node.iconColor || logo.defaultColor,
+        uid: id,
+      });
+      logoDef = rendered.defs;
+      logoMarkup = rendered.markup;
+      logoFilter = rendered.filterAttr;
+    }
+    if (logoDef) defs.push(logoDef);
+
+    let iconStyleAttr = "";
+    let iconUnderlay = "";
+    let badgeOverlay = "";
+    const iconCenter = (ix: number, iy: number): [number, number] => [ix + sz / 2, iy + sz / 2];
+
+    const iconX = node.displayMode === "logo" ? (w - sz) / 2 : 10;
+    const iconY = (h - sz) / 2;
+    const [icx, icy] = iconCenter(iconX, iconY);
+
+    if (animationsEnabled && logoMotion !== "static") {
+      if (logoMotion === "shimmer") {
+        const sclip = `tb-sh-${id}`;
+        defs.push(`<clipPath id="${sclip}"><rect width="${w}" height="${h}" rx="${r}"/></clipPath>`);
+        defs.push(
+          `<linearGradient id="tb-sg-${id}" x1="0%" y1="0%" x2="100%" y2="0%">` +
+            `<stop offset="0%" stop-color="#22d3ee" stop-opacity="0"/>` +
+            `<stop offset="35%" stop-color="#ffffff" stop-opacity="0.45"/>` +
+            `<stop offset="65%" stop-color="#f472b6" stop-opacity="0.28"/>` +
+            `<stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>` +
+          `</linearGradient>`,
+        );
+        badgeOverlay =
+          `<g clip-path="url(#${sclip})">` +
+            `<rect x="${-w * 0.4}" y="-4" width="${w * 0.34}" height="${h + 8}" fill="url(#tb-sg-${id})" transform="skewX(-22)">` +
+              `<animate attributeName="x" dur="${(motionDur * 1.1).toFixed(2)}s" repeatCount="indefinite" values="${(-w * 0.5).toFixed(1)};${(w * 1.35).toFixed(1)}"/>` +
+            `</rect>` +
+            `<rect x="${-w * 0.4}" y="-4" width="${w * 0.1}" height="${h + 8}" fill="#ffffff" opacity="0.28" transform="skewX(-22)">` +
+              `<animate attributeName="x" dur="${(motionDur * 1.1).toFixed(2)}s" begin="0.18s" repeatCount="indefinite" values="${(-w * 0.5).toFixed(1)};${(w * 1.35).toFixed(1)}"/>` +
+            `</rect>` +
+          `</g>`;
+      } else if (logoMotion === "scan") {
+        const sclip = `tb-sc-${id}`;
+        defs.push(`<clipPath id="${sclip}"><rect width="${w}" height="${h}" rx="${r}"/></clipPath>`);
+        defs.push(
+          `<linearGradient id="tb-scbg-${id}" x1="0%" y1="0%" x2="0%" y2="100%">` +
+            `<stop offset="0%" stop-color="#22d3ee" stop-opacity="0"/>` +
+            `<stop offset="100%" stop-color="#22d3ee" stop-opacity="0.45"/>` +
+          `</linearGradient>`,
+        );
+        badgeOverlay =
+          `<g clip-path="url(#${sclip})">` +
+            `<rect x="0" y="-12" width="${w}" height="10" fill="url(#tb-scbg-${id})">` +
+              `<animate attributeName="y" dur="${(motionDur * 0.9).toFixed(2)}s" repeatCount="indefinite" values="-12;${(h + 2).toFixed(1)}"/>` +
+            `</rect>` +
+            `<rect x="0" y="-2" width="${w}" height="2" fill="#22d3ee">` +
+              `<animate attributeName="y" dur="${(motionDur * 0.9).toFixed(2)}s" repeatCount="indefinite" values="-2;${(h + 12).toFixed(1)}"/>` +
+            `</rect>` +
+          `</g>`;
+      } else if (logoMotion === "pulse") {
+        const kfName = `lga-${id}`;
+        cssList.push(
+          `@keyframes ${kfName}{0%,100%{transform:scale(1)}16%{transform:scale(1.24)}30%{transform:scale(0.94)}44%{transform:scale(1.16)}64%{transform:scale(1)}}`,
+        );
+        iconStyleAttr = ` style="transform-box:fill-box;transform-origin:center;animation:${kfName} ${(motionDur * 0.85).toFixed(2)}s ease-in-out infinite;"`;
+        if (node.displayMode !== "text") {
+          iconUnderlay =
+            `<circle cx="${icx.toFixed(1)}" cy="${icy.toFixed(1)}" r="${(sz * 0.45).toFixed(1)}" fill="none" stroke="${esc(accentCol)}" stroke-width="1.3" opacity="0">` +
+              `<animate attributeName="r" dur="${(motionDur * 0.85).toFixed(2)}s" repeatCount="indefinite" values="${(sz * 0.4).toFixed(1)};${(sz * 0.95).toFixed(1)}"/>` +
+              `<animate attributeName="opacity" dur="${(motionDur * 0.85).toFixed(2)}s" repeatCount="indefinite" values="0.85;0"/>` +
+            `</circle>`;
+        }
+      } else if (logoMotion === "float") {
+        const kfName = `lga-${id}`;
+        cssList.push(
+          `@keyframes ${kfName}{0%,100%{transform:translate(0px,0px) rotate(0deg)}25%{transform:translate(1.5px,-3px) rotate(-6deg)}50%{transform:translate(0px,-4.5px) rotate(0deg)}75%{transform:translate(-1.5px,-2px) rotate(6deg)}}`,
+        );
+        iconStyleAttr = ` style="transform-box:fill-box;transform-origin:center;animation:${kfName} ${(motionDur * 1.4).toFixed(2)}s ease-in-out infinite;"`;
+        if (node.displayMode !== "text") {
+          iconUnderlay =
+            `<ellipse cx="${icx.toFixed(1)}" cy="${(icy + sz * 0.56).toFixed(1)}" rx="${(sz * 0.36).toFixed(1)}" ry="1.8" fill="${esc(accentCol)}" opacity="0.28">` +
+              `<animate attributeName="rx" dur="${(motionDur * 1.4).toFixed(2)}s" repeatCount="indefinite" values="${(sz * 0.38).toFixed(1)};${(sz * 0.2).toFixed(1)};${(sz * 0.38).toFixed(1)}"/>` +
+            `</ellipse>`;
+        }
+      } else if (logoMotion === "spin") {
+        const kfName = `lga-${id}`;
+        const orbName = `lgorb-${id}`;
+        cssList.push(`@keyframes ${kfName}{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}`);
+        cssList.push(`@keyframes ${orbName}{0%{transform:rotate(0deg)}100%{transform:rotate(-360deg)}}`);
+        iconStyleAttr = ` style="transform-box:fill-box;transform-origin:center;animation:${kfName} ${(motionDur * 2).toFixed(2)}s linear infinite;"`;
+        if (node.displayMode !== "text") {
+          iconUnderlay =
+            `<g style="transform-box:fill-box;transform-origin:center;animation:${orbName} ${(motionDur * 1.2).toFixed(2)}s linear infinite;">` +
+              `<circle cx="${icx.toFixed(1)}" cy="${icy.toFixed(1)}" r="${(sz * 0.72).toFixed(1)}" fill="none" stroke="${esc(accentCol)}" stroke-opacity="0.4" stroke-width="0.9" stroke-dasharray="3 3"/>` +
+              `<circle cx="${(icx + sz * 0.72).toFixed(1)}" cy="${icy.toFixed(1)}" r="1.9" fill="#fef08a"/>` +
+            `</g>`;
+        }
+      } else if (logoMotion === "glow") {
+        const kfName = `lga-${id}`;
+        cssList.push(`@keyframes ${kfName}{0%,100%{opacity:0.88;transform:scale(0.98)}50%{opacity:1;transform:scale(1.08)}}`);
+        iconStyleAttr = ` style="transform-box:fill-box;transform-origin:center;animation:${kfName} ${(motionDur * 1.05).toFixed(2)}s ease-in-out infinite;"`;
+        if (node.displayMode !== "text") {
+          iconUnderlay =
+            `<circle cx="${icx.toFixed(1)}" cy="${icy.toFixed(1)}" r="${(sz * 0.65).toFixed(1)}" fill="${esc(accentCol)}" opacity="0.22">` +
+              `<animate attributeName="r" dur="${(motionDur * 1.05).toFixed(2)}s" repeatCount="indefinite" values="${(sz * 0.5).toFixed(1)};${(sz * 0.88).toFixed(1)};${(sz * 0.5).toFixed(1)}"/>` +
+              `<animate attributeName="opacity" dur="${(motionDur * 1.05).toFixed(2)}s" repeatCount="indefinite" values="0.14;0.42;0.14"/>` +
+            `</circle>`;
+        }
+      } else if (logoMotion === "bounce") {
+        const kfName = `lga-${id}`;
+        cssList.push(
+          `@keyframes ${kfName}{0%,100%{transform:translateY(0) scale(1.06,0.92)}28%{transform:translateY(-5px) scale(0.92,1.1)}58%{transform:translateY(0) scale(1.04,0.95)}78%{transform:translateY(-2px) scale(0.99,1.01)}}`,
+        );
+        iconStyleAttr = ` style="transform-box:fill-box;transform-origin:center bottom;animation:${kfName} ${(motionDur * 0.72).toFixed(2)}s ease-in-out infinite;"`;
+      } else if (logoMotion === "glitch") {
+        const kfName = `lga-${id}`;
+        cssList.push(
+          `@keyframes ${kfName}{0%,72%,100%{transform:translate(0,0)}76%{transform:translate(-2.4px,0.8px)}82%{transform:translate(2.4px,-0.8px)}88%{transform:translate(-1.2px,-0.8px)}}`,
+        );
+        iconStyleAttr = ` style="transform-box:fill-box;transform-origin:center;animation:${kfName} ${(motionDur * 0.95).toFixed(2)}s steps(1,end) infinite;"`;
+        if (node.displayMode !== "text") {
+          iconUnderlay =
+            `<rect x="${(iconX - 2).toFixed(1)}" y="${(iconY + 2).toFixed(1)}" width="${(sz + 4).toFixed(1)}" height="3" fill="#22d3ee" opacity="0">` +
+              `<animate attributeName="opacity" dur="${(motionDur * 0.95).toFixed(2)}s" repeatCount="indefinite" keyTimes="0;0.74;0.77;0.84;1" values="0;0;0.75;0;0"/>` +
+            `</rect>` +
+            `<rect x="${(iconX + 1).toFixed(1)}" y="${(iconY + sz - 5).toFixed(1)}" width="${(sz + 3).toFixed(1)}" height="3" fill="#f43f5e" opacity="0">` +
+              `<animate attributeName="opacity" dur="${(motionDur * 0.95).toFixed(2)}s" repeatCount="indefinite" keyTimes="0;0.79;0.82;0.89;1" values="0;0;0.75;0;0"/>` +
+            `</rect>`;
+        }
+      } else if (logoMotion === "swing") {
+        const kfName = `lga-${id}`;
+        cssList.push(`@keyframes ${kfName}{0%,100%{transform:rotate(-15deg)}50%{transform:rotate(15deg)}}`);
+        iconStyleAttr = ` style="transform-box:fill-box;transform-origin:center top;animation:${kfName} ${(motionDur * 0.9).toFixed(2)}s ease-in-out infinite;"`;
+      }
+    }
+
+    const wrapIcon = (ix: number, iy: number) =>
+      `${iconUnderlay}<g transform="translate(${ix.toFixed(1)},${iy.toFixed(1)}) scale(${(sz / 24).toFixed(3)})"${logoFilter}>` +
+        `<g${iconStyleAttr}>${logoMarkup}</g>` +
+      `</g>`;
+
     let inner = "";
     if (node.displayMode === "logo") {
-      inner = `<g transform="translate(${(w - sz) / 2},${(h - sz) / 2}) scale(${(sz / 24).toFixed(3)})">${iconSvg}</g>`;
+      inner = wrapIcon((w - sz) / 2, (h - sz) / 2);
     } else if (node.displayMode === "text") {
       inner = `<text x="${w / 2}" y="${h / 2 + node.fontSize * 0.35}" text-anchor="middle" fill="${esc(node.textColor)}" font-family="${esc(node.fontFamily)}" font-size="${node.fontSize}" font-weight="700">${esc(node.label)}</text>`;
     } else {
-      const startX = 10;
       inner =
-        `<g transform="translate(${startX},${(h - sz) / 2}) scale(${(sz / 24).toFixed(3)})">${iconSvg}</g>` +
-        `<text x="${startX + sz + node.gap}" y="${h / 2 + node.fontSize * 0.35}" fill="${esc(node.textColor)}" font-family="${esc(node.fontFamily)}" font-size="${node.fontSize}" font-weight="700">${esc(trunc(node.label, 18))}</text>`;
+        wrapIcon(iconX, iconY) +
+        `<text x="${iconX + sz + node.gap}" y="${h / 2 + node.fontSize * 0.35}" fill="${esc(node.textColor)}" font-family="${esc(node.fontFamily)}" font-size="${node.fontSize}" font-weight="700">${esc(trunc(node.label, 18))}</text>`;
     }
-    content = `<rect width="${w}" height="${h}" rx="${r}" fill="${fillRef}" ${strokeAttr}/>${inner}`;
+
+    let badgeFinish = "";
+    if (logoStyle === "glossy") {
+      badgeFinish = `<rect width="${w}" height="${Math.max(4, h * 0.5)}" rx="${r}" fill="#ffffff" opacity="0.09"/>`;
+    } else if (logoStyle === "neon") {
+      badgeFinish = `<rect width="${w}" height="${h}" rx="${r}" fill="none" stroke="${esc(accentCol)}" stroke-opacity="0.78" stroke-width="1.5"/>`;
+    } else if (logoStyle === "cyber") {
+      badgeFinish = `<path d="M 0 8 L 0 0 L 8 0 M ${w - 8} 0 L ${w} 0 L ${w} 8 M 0 ${h - 8} L 0 ${h} L 8 ${h} M ${w - 8} ${h} L ${w} ${h} L ${w} ${h - 8}" fill="none" stroke="#22d3ee" stroke-width="1.6"/>`;
+    } else if (logoStyle === "holo") {
+      defs.push(
+        `<linearGradient id="tb-hlb-${id}" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#22d3ee"/><stop offset="50%" stop-color="#a855f7"/><stop offset="100%" stop-color="#f472b6"/></linearGradient>`,
+      );
+      badgeFinish = `<rect width="${w}" height="${h}" rx="${r}" fill="none" stroke="url(#tb-hlb-${id})" stroke-width="1.5"/>`;
+    } else if (logoStyle === "badge3d") {
+      badgeFinish = `<rect x="0" y="${h - 3}" width="${w}" height="3" rx="1.5" fill="#020617" opacity="0.75"/>`;
+    } else if (logoStyle === "pixel") {
+      badgeFinish = `<rect x="1" y="1" width="${w - 2}" height="${h - 2}" rx="2" fill="none" stroke="${esc(accentCol)}" stroke-width="1.5" stroke-dasharray="3 2"/>`;
+    } else if (logoStyle === "glass") {
+      badgeFinish = `<rect width="${w}" height="${h}" rx="${r}" fill="#ffffff" opacity="0.06" stroke="#ffffff" stroke-opacity="0.35" stroke-width="1"/>`;
+    }
+    content = `<rect width="${w}" height="${h}" rx="${r}" fill="${fillRef}" ${strokeAttr}/>${badgeFinish}${inner}${badgeOverlay}`;
   } else if (node.type === "stat_card") {
-    const metricVal: Record<string, string> = {
-      contributions: fmt(stats.totalContributions),
-      public_repos: fmt(stats.publicRepos),
-      own_repos: fmt(stats.ownRepos),
-      best_streak: `${stats.bestStreak}d`,
-      current_streak: `${stats.currentStreak}d`,
-      stars: fmt(stats.totalStars),
-      forks: fmt(stats.totalForks),
-      followers: fmt(stats.followers),
-      active_days: `${stats.activeDays}d`,
-    };
-    const val = metricVal[node.metric] ?? "0";
-    content =
-      `<rect width="${w}" height="${h}" rx="${r}" fill="${fillRef}" ${strokeAttr}/>` +
-      `<rect x="12" y="0" width="${Math.min(54, w * 0.35)}" height="2.6" rx="1.3" fill="${esc(node.accentColor)}"/>` +
-      `<text x="14" y="24" fill="${esc(node.labelColor)}" font-family="${esc(node.fontFamily)}" font-size="9.5" font-weight="700" letter-spacing="0.5">${esc(node.label.toUpperCase())}</text>` +
-      `<text x="14" y="${Math.min(h - 24, 62)}" fill="${esc(node.valueColor)}" font-family="Inter,Segoe UI,sans-serif" font-size="${node.valueSize}" font-weight="800">${esc(val)}</text>` +
-      `<circle cx="17" cy="${h - 14}" r="2.5" fill="${esc(node.accentColor)}"/>` +
-      `<text x="26" y="${h - 10.5}" fill="${esc(node.labelColor)}" font-family="${esc(node.fontFamily)}" font-size="10">${esc(replaceVars(node.sublabel, stats))}</text>`;
+    content = renderStatCardSvg(node, stats, {
+      id,
+      width: w,
+      height: h,
+      r,
+      fillRef,
+      strokeAttr,
+      defs,
+      replaceVars: (text) => replaceVars(text, stats),
+    });
   } else if (node.type === "lang_bar") {
-    const langs = stats.languages.slice(0, 6);
-    const total = langs.reduce((a, l) => a + l.percentage, 0) || 100;
-    const bw = w - 28;
-    const by = node.title ? 30 : 12;
-    const clip = `lb-${id}`;
-    defs.push(`<clipPath id="${clip}"><rect x="14" y="${by}" width="${bw}" height="${node.barHeight}" rx="${node.barHeight / 2}"/></clipPath>`);
-    let cx = 14;
-    const segs = langs
-      .map((l, i) => {
-        const sw = i === langs.length - 1 ? 14 + bw - cx : (l.percentage / total) * bw;
-        const s = `<rect x="${cx.toFixed(1)}" y="${by}" width="${Math.max(2, sw - 1.5).toFixed(1)}" height="${node.barHeight}" fill="${l.color}"/>`;
-        cx += sw;
-        return s;
-      })
-      .join("");
-    const lCols = bw < 380 ? 2 : bw < 560 ? 3 : Math.max(1, langs.length);
-    const lStep = bw / lCols;
-    const shortLang = (nm: string) =>
-      bw < 380 && nm.length > 8 ? nm.replace("JavaScript", "JS").replace("TypeScript", "TS").slice(0, 9) : nm;
-    const legend = node.showLegend
-      ? langs
-          .map((l, i) => {
-            const colIdx = i % lCols;
-            const rowIdx = Math.floor(i / lCols);
-            const lx = 14 + colIdx * lStep;
-            const ly = by + node.barHeight + 17 + rowIdx * 15;
-            return (
-              `<circle cx="${(lx + 4).toFixed(1)}" cy="${ly}" r="3.1" fill="${l.color}"/>` +
-              `<text x="${(lx + 11).toFixed(1)}" y="${ly + 3.5}" fill="${esc(node.labelColor)}" font-family="${esc(node.fontFamily)}" font-size="${bw < 380 ? 9.2 : 10}" font-weight="600">${esc(shortLang(l.name))} ${l.percentage}%</text>`
-            );
-          })
-          .join("")
-      : "";
-    content =
-      `<rect width="${w}" height="${h}" rx="${r}" fill="${fillRef}" ${strokeAttr}/>` +
-      (node.title
-        ? `<text x="14" y="21" fill="${esc(node.labelColor)}" font-family="${esc(node.fontFamily)}" font-size="9.5" font-weight="700" letter-spacing="0.6">${esc(node.title)}</text>`
-        : "") +
-      `<rect x="14" y="${by}" width="${bw}" height="${node.barHeight}" rx="${node.barHeight / 2}" fill="#0a1216" stroke="#1e2d33"/>` +
-      `<g clip-path="url(#${clip})">${segs}</g>${legend}`;
+    content = renderLangBarSvg(node, stats, {
+      id,
+      width: w,
+      height: h,
+      r,
+      fillRef,
+      strokeAttr,
+      defs,
+    });
   } else if (node.type === "repo_card") {
-    const repo = stats.topRepos[node.repoIndex] || stats.topRepos[0] || {
-      name: "Project",
-      description: "Live GitHub repository card.",
-      url: "https://github.com",
-      language: "TypeScript",
-      stars: 0,
-      forks: 0,
-      pushedAt: "active",
-    };
-    const sprite = node.showSprite ? spriteSvg(repo.name, 14, 14, 42, node.accentColor, "#38bdf8") : "";
-    const textX = node.showSprite ? 68 : 16;
-    content =
-      `<rect width="${w}" height="${h}" rx="${r}" fill="${fillRef}" ${strokeAttr}/>` +
-      `<rect x="14" y="0" width="58" height="2.4" rx="1.2" fill="${esc(node.accentColor)}"/>` +
-      sprite +
-      `<text x="${textX}" y="32" fill="${esc(node.titleColor)}" font-family="Inter,Segoe UI,sans-serif" font-size="${repo.name.length > 20 ? 13 : 15}" font-weight="700">${esc(trunc(repo.name, 26))}</text>` +
-      `<text x="${textX}" y="48" fill="${esc(node.metaColor)}" font-family="${esc(node.fontFamily)}" font-size="9.5">updated ${esc(repo.pushedAt)}</text>` +
-      `<text x="16" y="${Math.min(h - 36, 78)}" fill="${esc(node.descColor)}" font-family="Inter,Segoe UI,sans-serif" font-size="11">${esc(trunc(repo.description, 56))}</text>` +
-      `<line x1="16" y1="${h - 28}" x2="${w - 16}" y2="${h - 28}" stroke="${esc(node.borderColor)}" stroke-opacity="0.6" stroke-width="0.8"/>` +
-      `<text x="16" y="${h - 11}" fill="${esc(node.titleColor)}" font-family="${esc(node.fontFamily)}" font-size="10" font-weight="600">● ${esc(repo.language)}</text>` +
-      `<text x="${w - 16}" y="${h - 11}" text-anchor="end" fill="${esc(node.metaColor)}" font-family="${esc(node.fontFamily)}" font-size="10">★ ${repo.stars}  ⑂ ${repo.forks}  ↗</text>`;
+    content = renderRepoCardSvg(node, stats, {
+      id,
+      width: w,
+      height: h,
+      r,
+      fillRef,
+      strokeAttr,
+      defs,
+    });
   } else if (node.type === "divider") {
-    const mid = h / 2;
-    const dPath =
-      node.variant === "pcb"
-        ? `M 0 ${mid - 3} L ${w * 0.22} ${mid - 3} L ${w * 0.24} ${mid + 4} L ${w * 0.44} ${mid + 4} L ${w * 0.46} ${mid - 3} L ${w * 0.54} ${mid - 3} L ${w * 0.56} ${mid + 4} L ${w * 0.76} ${mid + 4} L ${w * 0.78} ${mid - 3} L ${w} ${mid - 3}`
-        : `M 0 ${mid} L ${w} ${mid}`;
-    const lgid = `dv-${id}`;
-    defs.push(
-      `<linearGradient id="${lgid}" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="${esc(node.strokeColor)}" stop-opacity="0.15"/><stop offset="50%" stop-color="${esc(node.secondaryColor || node.strokeColor)}"/><stop offset="100%" stop-color="${esc(node.strokeColor)}" stop-opacity="0.15"/></linearGradient>`
-    );
-    const spd = Math.max(0.6, node.packetSpeed / Math.max(0.2, speedMult));
-    const pkt =
-      node.showPackets && animationsEnabled
-        ? `<circle r="3" fill="${esc(node.strokeColor)}"><animateMotion dur="${spd.toFixed(2)}s" repeatCount="indefinite" path="${dPath}"/></circle>`
-        : "";
-    content =
-      `<path d="${dPath}" fill="none" stroke="url(#${lgid})" stroke-width="${node.strokeWidth}" ${node.variant === "dashed" ? 'stroke-dasharray="6 5"' : ""}/>` +
-      (node.variant === "pcb"
-        ? `<circle cx="${w * 0.22}" cy="${mid - 3}" r="2.6" fill="#0d1117" stroke="${esc(node.strokeColor)}" stroke-width="1.2"/><circle cx="${w * 0.78}" cy="${mid - 3}" r="2.6" fill="#0d1117" stroke="${esc(node.secondaryColor)}" stroke-width="1.2"/>`
-        : "") +
-      pkt;
+    content = renderDividerSvg(node, {
+      id,
+      width: w,
+      height: h,
+      speedMult,
+      animate: animationsEnabled,
+      defs,
+    });
   } else if (node.type === "city") {
     content =
       `<rect width="${w}" height="${h}" rx="${r}" fill="${fillRef}" ${strokeAttr}/>` +
-      renderContributionCity({ id, width: w, height: h, weeks: stats.weeks, primary: node.accentPrimary, secondary: node.accentSecondary, tertiary: node.accentTertiary, base: node.baseColor, label: node.labelColor }) +
+      renderContributionCity({ id, width: w, height: h, weeks: stats.weeks, primary: node.accentPrimary, secondary: node.accentSecondary, tertiary: node.accentTertiary, base: node.baseColor, label: node.labelColor, fontFamily: node.fontFamily }) +
       `<text x="16" y="24" fill="${esc(node.accentPrimary)}" font-family="${esc(node.fontFamily)}" font-size="10.5" font-weight="700">${esc(node.title)}</text>` +
       `<text x="${w - 16}" y="24" text-anchor="end" fill="${esc(node.labelColor)}" font-family="${esc(node.fontFamily)}" font-size="10">${fmt(stats.totalContributions)} total · ${stats.activeDays}d active</text>`;
   } else if (node.type === "snake") {
-    const weeks = stats.weeks.slice(-34);
-    const step = (w - 40) / Math.max(1, weeks.length);
-    const cell = Math.max(6, step * 0.78);
-    const gx0 = 20;
-    const gy0 = 36;
-    const route: [number, number][] = [];
-    for (let c = 0; c < weeks.length; c++) {
-      if (c % 2 === 0) for (let rIdx = 0; rIdx < 7; rIdx++) route.push([c, rIdx]);
-      else for (let rIdx = 6; rIdx >= 0; rIdx--) route.push([c, rIdx]);
-    }
-    const idxMap = new Map(route.map((pt, i) => [`${(pt[0] ?? 0)},${(pt[1] ?? 0)}`, i]));
-    const totalSteps = Math.max(1, route.length - 1);
     const dur = Math.max(4, node.sweepSeconds / Math.max(0.2, speedMult));
-    const pathD = "M " + route.map(([c, ri]) => `${(gx0 + c * step + cell / 2).toFixed(1)} ${(gy0 + ri * step + cell / 2).toFixed(1)}`).join(" L ");
-    const cells: string[] = [];
-    for (let c = 0; c < weeks.length; c++) {
-      const wk = weeks[c] || [];
-      for (let ri = 0; ri < Math.min(7, wk.length); ri++) {
-        const lvl = wk[ri]?.level ?? 0;
-        const x = gx0 + c * step;
-        const y = gy0 + ri * step;
-        if (lvl > 0) {
-          const fill = lvl === 4 ? node.accentSecondary : node.snakeColor;
-          const op = (0.35 + lvl * 0.16).toFixed(2);
-          const t = Math.max(0.01, Math.min(0.95, (idxMap.get(`${c},${ri}`) ?? 0) / totalSteps));
-          const animEl = animationsEnabled
-            ? `<animate attributeName="opacity" dur="${dur.toFixed(1)}s" repeatCount="indefinite" keyTimes="0;${t.toFixed(3)};${Math.min(0.97, t + 0.012).toFixed(3)};0.99;1" values="${op};${op};0.08;0.08;${op}"/>`
-            : "";
-          cells.push(
-            `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${cell.toFixed(1)}" height="${cell.toFixed(1)}" rx="3" fill="${esc(node.emptyCellColor)}"/>` +
-              `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${cell.toFixed(1)}" height="${cell.toFixed(1)}" rx="3" fill="${esc(fill)}" opacity="${op}">${animEl}</rect>`
-          );
-        } else {
-          cells.push(`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${cell.toFixed(1)}" height="${cell.toFixed(1)}" rx="3" fill="${esc(node.emptyCellColor)}"/>`);
-        }
-      }
-    }
-    const segs = animationsEnabled
-      ? [
-          [0.52, 3.0, node.accentTertiary],
-          [0.36, 3.6, node.accentSecondary],
-          [0.18, 4.3, node.snakeColor],
-          [0.0, 5.2, node.snakeColor],
-        ]
-          .map(
-            ([lag, rad, col]) =>
-              `<rect x="${-Number(rad)}" y="${-Number(rad)}" width="${Number(rad) * 2}" height="${Number(rad) * 2}" rx="2.4" fill="${esc(col)}"><animateMotion dur="${dur.toFixed(1)}s" begin="${-Number(lag)}s" repeatCount="indefinite" path="${pathD}"/></rect>`
-          )
-          .join("")
-      : "";
     content =
       `<rect width="${w}" height="${h}" rx="${r}" fill="${fillRef}" ${strokeAttr}/>` +
-      `<text x="16" y="22" fill="${esc(node.snakeColor)}" font-family="${esc(node.fontFamily)}" font-size="10.2" font-weight="700">&gt; ${esc(node.title)}</text>` +
-      `<text x="${w - 16}" y="22" text-anchor="end" fill="${esc(node.labelColor)}" font-family="${esc(node.fontFamily)}" font-size="9.6">speed: ${dur.toFixed(1)}s / loop</text>` +
-      cells.join("") +
-      segs;
+      renderContributionGame({
+        id,
+        ...(node.game ? { game: node.game } : {}),
+        width: w,
+        height: h,
+        weeks: stats.weeks,
+        primary: node.snakeColor,
+        secondary: node.accentSecondary,
+        tertiary: node.accentTertiary,
+        emptyCell: node.emptyCellColor,
+        label: node.labelColor,
+        title: node.title,
+        fontFamily: node.fontFamily,
+        duration: dur,
+        animate: animationsEnabled,
+        maxWeeks: 34,
+      });
+  } else if (node.type === "pond") {
+    const dur = Math.max(6, node.speedSeconds / Math.max(0.2, speedMult));
+    content =
+      `<rect width="${w}" height="${h}" rx="${r}" fill="${fillRef}" ${strokeAttr}/>` +
+      renderContributionPond({
+        id,
+        width: w,
+        height: h,
+        weeks: stats.weeks,
+        waterColor: node.waterColor,
+        deepColor: node.deepColor,
+        fishPrimary: node.fishPrimary,
+        fishSecondary: node.fishSecondary,
+        fishTertiary: node.fishTertiary,
+        labelColor: node.labelColor,
+        title: node.title,
+        fontFamily: node.fontFamily,
+        speedSeconds: dur,
+        animate: animationsEnabled,
+      });
+  } else if (node.type === "computer") {
+    const dur = Math.max(3, node.speedSeconds / Math.max(0.2, speedMult));
+    content =
+      `<rect width="${w}" height="${h}" rx="${r}" fill="${fillRef}" ${strokeAttr}/>` +
+      renderCodeComputer(
+        {
+          id,
+          width: w,
+          height: h,
+          variant: node.variant,
+          language: node.language,
+          seed: node.seed,
+          title: node.title,
+          primary: node.primaryColor,
+          secondary: node.secondaryColor,
+          accent: node.accentColor,
+          screen: node.screenColor,
+          label: node.labelColor,
+          fontFamily: node.fontFamily,
+          speedSeconds: dur,
+          animate: animationsEnabled,
+        },
+        defs,
+      );
+  } else if (node.type === "link") {
+    content = renderLinkNodeSvg(node, {
+      id,
+      width: w,
+      height: h,
+      fillRef,
+      strokeAttr,
+      defs,
+    });
   }
 
   const anim = animationsEnabled ? buildAnimCss(id, node.animation, speedMult) : { css: "", styleAttr: "" };

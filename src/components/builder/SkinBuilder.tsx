@@ -89,6 +89,7 @@ function createNewBlock(type: BlockType, yOffset: number): CanvasBlock {
       stackTags: ["TypeScript", "Next.js", "Python", "Docker", "PostgreSQL", "IoT / C++"],
     },
     city: { title: "CONTRIBUTION.CITY", subtitle: "52-week isometric voxel skyline" },
+    pond: { title: "CONTRIBUTION.POND", subtitle: "Realistic koi sized by daily commits" },
     snake: { title: "SNAKE.STREAM", subtitle: "Animated sweep across commits" },
     custom_text: {
       title: "Available for Collaborations & Internships",

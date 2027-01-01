@@ -7,6 +7,7 @@ export type BlockType =
   | "stack"
   | "city"
   | "snake"
+  | "pond"
   | "custom_text"
   | "footer";
 
@@ -62,10 +63,11 @@ export interface CanvasBlock {
     missionText?: string;
     buildingText?: string;
     stackTags?: string[];
+    game?: ContributionGame;
   };
 }
 
-import type { SceneDocument } from "./scene";
+import type { ContributionGame, SceneDocument } from "./scene";
 
 export interface SkinRecord {
   id: string;

@@ -206,11 +206,11 @@
 
 .ed-body { position: relative; display: flex; flex: 1; min-height: 0; gap: 10px; padding: 10px; }
 .ed-panel { background: var(--card); border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); box-shadow: var(--shadow-lift); overflow: hidden; }
-.ed-left { display: flex; flex-direction: column; flex-shrink: 0; width: 268px; }
+.ed-left { display: flex; flex-direction: column; flex-shrink: 0; width: 312px; }
 .ed-left[data-open="false"] { width: 58px; align-self: flex-start; }
-.ed-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; padding: 5px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+.ed-tabs { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1px; padding: 4px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
 .ed-left[data-open="false"] .ed-tabs { grid-template-columns: 1fr; border-bottom: 0; }
-.ed-tabs button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 7px 0 6px; border-radius: var(--radius); font-size: 10px; font-weight: 500; color: var(--muted-foreground); transition: background-color 150ms, color 150ms; }
+.ed-tabs button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 0 6px; border-radius: var(--radius); font-size: 9.5px; font-weight: 500; color: var(--muted-foreground); transition: background-color 150ms, color 150ms; }
 .ed-tabs button:hover { background: var(--muted); color: var(--foreground); }
 .ed-left[data-open="true"] .ed-tabs button[aria-pressed="true"] { background: var(--ink); color: var(--ink-foreground); }
 .ed-drawer { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; }
@@ -254,7 +254,7 @@
   .ed-dock { border-radius: calc(var(--radius) + 4px); }
   .ed-dock select { max-width: 150px; }
   .ed-left, .ed-left[data-open="false"] { order: 3; width: 100%; align-self: stretch; border-radius: 0; border-inline: 0; border-bottom: 0; box-shadow: none; overflow: visible; }
-  .ed-tabs, .ed-left[data-open="false"] .ed-tabs { grid-template-columns: repeat(4, 1fr); border-bottom: 0; }
+  .ed-tabs, .ed-left[data-open="false"] .ed-tabs { grid-template-columns: repeat(7, 1fr); border-bottom: 0; }
   .ed-drawer { position: absolute; left: 0; right: 0; bottom: 58px; z-index: 44; height: min(62%, 460px); flex: none; background: var(--card); border-top: 1px solid var(--border); border-radius: 16px 16px 0 0; box-shadow: 0 -12px 32px -12px oklch(0.21 0.012 60 / 30%); }
   .ed-right { top: auto; left: 0; right: 0; bottom: 58px; width: 100%; height: min(64%, 480px); border-radius: 16px 16px 0 0; border-inline: 0; border-bottom: 0; box-shadow: 0 -12px 32px -12px oklch(0.21 0.012 60 / 30%); }
 }
@@ -275,7 +275,7 @@
   .ed-name { width: clamp(130px, 20vw, 210px); }
 }
 @media (min-width: 1101px) and (max-width: 1400px) {
-  .ed-left { width: 230px; }
+  .ed-left { width: 280px; }
   .ed-right { width: 270px; }
 }
 @media (max-width: 1100px) {
@@ -306,3 +306,25 @@
   .ed-bar { padding-inline: 6px; }
   .ed-bar-right .ed-chip { padding-inline: 7px; }
 }
+
+/* ---------- Expressive Logo Library Motion Previews ---------- */
+@keyframes gitskin-logo-pulse { 0%, 100% { transform: scale(1); } 16% { transform: scale(1.22); } 30% { transform: scale(0.95); } 44% { transform: scale(1.14); } 62% { transform: scale(1); } }
+@keyframes gitskin-logo-float { 0%, 100% { transform: translate(0, 0) rotate(0deg); } 25% { transform: translate(1.5px, -3px) rotate(-6deg); } 50% { transform: translate(0, -4.5px) rotate(0deg); } 75% { transform: translate(-1.5px, -2px) rotate(6deg); } }
+@keyframes gitskin-logo-spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+@keyframes gitskin-logo-shimmer { 0% { transform: translateX(-120%) skewX(-22deg); } 60%, 100% { transform: translateX(180%) skewX(-22deg); } }
+@keyframes gitskin-logo-glow { 0%, 100% { filter: drop-shadow(0 0 1px currentColor); opacity: 0.9; } 50% { filter: drop-shadow(0 0 7px currentColor); opacity: 1; } }
+@keyframes gitskin-logo-bounce { 0%, 100% { transform: translateY(0) scale(1.06, 0.92); } 28% { transform: translateY(-5px) scale(0.94, 1.08); } 58% { transform: translateY(0) scale(1.04, 0.95); } 78% { transform: translateY(-2px) scale(0.99, 1.01); } }
+@keyframes gitskin-logo-glitch { 0%, 72%, 100% { transform: translate(0, 0); filter: none; } 76% { transform: translate(-2.5px, 1px); filter: drop-shadow(2px 0 #22d3ee) drop-shadow(-2px 0 #f43f5e); } 82% { transform: translate(2.5px, -1px); filter: drop-shadow(-2px 0 #22d3ee) drop-shadow(2px 0 #f43f5e); } 88% { transform: translate(-1.5px, -1px); } }
+@keyframes gitskin-logo-scan { 0% { transform: translateY(-100%); opacity: 0.2; } 50% { opacity: 0.95; } 100% { transform: translateY(120%); opacity: 0.2; } }
+@keyframes gitskin-logo-swing { 0%, 100% { transform: rotate(-14deg); } 50% { transform: rotate(14deg); } }
+
+.logo-anim-pulse { animation: gitskin-logo-pulse 1.5s ease-in-out infinite; }
+.logo-anim-float { animation: gitskin-logo-float 3.2s ease-in-out infinite; }
+.logo-anim-spin { animation: gitskin-logo-spin 4.2s linear infinite; }
+.logo-anim-glow { animation: gitskin-logo-glow 1.9s ease-in-out infinite; }
+.logo-anim-bounce { animation: gitskin-logo-bounce 1.25s ease-in-out infinite; }
+.logo-anim-glitch { animation: gitskin-logo-glitch 2.2s steps(1, end) infinite; }
+.logo-anim-swing { transform-origin: top center; animation: gitskin-logo-swing 1.8s ease-in-out infinite; }
+.logo-anim-shimmer-wrap, .logo-anim-scan-wrap { position: relative; overflow: hidden; }
+.logo-anim-shimmer-wrap::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, oklch(1 0 0 / 48%), transparent); animation: gitskin-logo-shimmer 2.1s ease-in-out infinite; pointer-events: none; }
+.logo-anim-scan-wrap::after { content: ""; position: absolute; left: 0; right: 0; height: 3px; background: linear-gradient(90deg, transparent, #22d3ee, #34d399, transparent); box-shadow: 0 0 8px #22d3ee; animation: gitskin-logo-scan 1.7s linear infinite; pointer-events: none; }
