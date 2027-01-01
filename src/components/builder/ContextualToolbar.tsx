@@ -62,9 +62,9 @@ export function ContextualToolbar({
   }
 
   return (
-    <div className="flex h-11 shrink-0 items-center justify-between gap-2 overflow-x-auto border-b border-white/[0.08] bg-[#101720] px-3">
-      <div className="flex items-center gap-1.5 whitespace-nowrap">
-        <span className="mr-1 rounded-md bg-white/[0.06] px-2 py-1 text-[10px] font-semibold text-emerald-300">
+    <div className="flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-white/[0.08] bg-[#101720] px-2.5 py-1.5">
+      <div className="flex flex-wrap items-center gap-1">
+        <span className="max-w-[96px] truncate rounded-md bg-white/[0.06] px-1.5 py-1 text-[10px] font-semibold text-emerald-300" title={node.name}>
           {node.name}
         </span>
 
@@ -74,7 +74,7 @@ export function ContextualToolbar({
             <select
               value={node.fontFamily}
               onChange={(e) => onUpdateNode({ fontFamily: e.target.value } as Partial<SceneNode>)}
-              className="h-7 rounded-lg border border-white/10 bg-[#080d12] px-2 text-xs text-white outline-none hover:border-white/25"
+              className="h-7 max-w-[116px] truncate rounded-lg border border-white/10 bg-[#080d12] px-1.5 text-[11px] text-white outline-none hover:border-white/25"
             >
               {FONT_OPTIONS.map((f) => (
                 <option key={f.label} value={f.value}>{f.label}</option>
@@ -272,17 +272,19 @@ export function ContextualToolbar({
       <div className="flex shrink-0 items-center gap-1">
         <button
           onClick={onDuplicate}
-          className="flex h-7 items-center gap-1 rounded-lg border border-white/10 bg-[#080d12] px-2 text-[11px] text-slate-200 hover:bg-white/10 cursor-pointer"
+          className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-[#080d12] text-slate-200 hover:bg-white/10 cursor-pointer"
           title="Duplicate (Ctrl+D)"
+          aria-label="Duplicate"
         >
-          <Copy className="h-3 w-3" /> Duplicate
+          <Copy className="h-3.5 w-3.5" />
         </button>
         <button
           onClick={onDelete}
-          className="flex h-7 items-center gap-1 rounded-lg border border-rose-500/25 bg-rose-500/10 px-2 text-[11px] text-rose-200 hover:bg-rose-500/25 cursor-pointer"
+          className="flex h-7 w-7 items-center justify-center rounded-lg border border-rose-500/30 bg-rose-500/15 text-rose-200 hover:bg-rose-500/30 cursor-pointer"
           title="Delete (Del)"
+          aria-label="Delete"
         >
-          <Trash2 className="h-3 w-3" /> Delete
+          <Trash2 className="h-3.5 w-3.5" />
         </button>
       </div>
     </div>

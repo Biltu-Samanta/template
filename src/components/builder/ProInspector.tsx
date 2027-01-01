@@ -98,12 +98,16 @@ function SwatchRow({
       {label && (
         <div className="flex items-center justify-between text-[11px] text-slate-400">
           <span>{label}</span>
-          <label className="flex cursor-pointer items-center gap-1.5 rounded-md border border-white/10 bg-[#080d12] px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+          <label className="relative flex cursor-pointer items-center gap-1.5 rounded-md border border-white/15 bg-[#080d12] px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+            <span
+              className="inline-block h-3.5 w-3.5 rounded-sm border border-white/30"
+              style={{ background: value }}
+            />
             <input
               type="color"
               value={value.startsWith("#") && value.length >= 7 ? value.slice(0, 7) : "#34d399"}
               onChange={(e) => onChange(e.target.value)}
-              className="h-3.5 w-3.5 cursor-pointer rounded border border-white/25 bg-transparent"
+              className="sr-only"
             />
             {value}
           </label>
@@ -189,7 +193,11 @@ function GradientPicker({
           </div>
           <div className="flex items-center gap-2">
             {fill.gradient.stops.map((st, idx) => (
-              <label key={idx} className="flex flex-1 flex-col items-center gap-1 rounded-lg border border-white/10 bg-[#080d12] p-1.5 cursor-pointer">
+              <label key={idx} className="relative flex flex-1 flex-col items-center gap-1 rounded-lg border border-white/15 bg-[#080d12] p-1.5 cursor-pointer">
+                <span
+                  className="block h-5 w-full rounded border border-white/30"
+                  style={{ background: st.color }}
+                />
                 <input
                   type="color"
                   value={st.color.slice(0, 7)}
@@ -198,7 +206,7 @@ function GradientPicker({
                     stops[idx] = { ...stops[idx], color: e.target.value };
                     onChange({ ...fill, gradient: { ...fill.gradient, stops } });
                   }}
-                  className="h-5 w-full cursor-pointer rounded border border-white/25 bg-transparent"
+                  className="sr-only"
                 />
                 <span className="font-mono text-[9px] text-slate-400">{st.offset}%</span>
               </label>

@@ -31,27 +31,29 @@ export function SkinPreviewCard({
           mode === "dark" ? "bg-[#0d1117]" : "bg-white"
         }`}
       >
-        <div className="absolute left-5 top-5 z-10 flex items-center gap-1.5">
-          {skin.featured && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400 px-2.5 py-0.5 text-[10px] font-bold text-[#031510] shadow">
-              <Sparkles className="h-2.5 w-2.5" /> FEATURED
-            </span>
-          )}
-          <span className="rounded-full border border-white/15 bg-black/70 px-2.5 py-0.5 text-[10px] font-mono font-semibold uppercase text-slate-200 backdrop-blur">
-            {skin.category}
-          </span>
-        </div>
-
         {/* Real compiled SVG served live from our Next.js /api/render route */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={previewSrc}
           alt={`${skin.name} live preview for ${username}`}
-          className={`${skin.scene ? "aspect-[16/7.2] object-cover object-top" : "h-auto"} w-full rounded-lg transition duration-300 group-hover:scale-[1.015]`}
+          className={`${skin.scene ? "aspect-[16/7.6] object-cover object-top" : "h-auto"} w-full rounded-lg transition duration-300 group-hover:scale-[1.015]`}
         />
+        {skin.scene && (
+          <div className="pointer-events-none absolute inset-x-3 bottom-3 h-10 rounded-b-lg bg-gradient-to-t from-[#0c1218]/90 via-[#0c1218]/35 to-transparent" />
+        )}
       </Link>
 
       <div className="flex flex-1 flex-col p-5">
+        <div className="mb-2 flex items-center gap-1.5">
+          {skin.featured && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400 px-2.5 py-0.5 text-[10px] font-bold text-[#031510]">
+              <Sparkles className="h-2.5 w-2.5" /> FEATURED
+            </span>
+          )}
+          <span className="rounded-full border border-white/15 bg-white/[0.04] px-2.5 py-0.5 text-[10px] font-mono font-semibold uppercase text-slate-300">
+            {skin.category}
+          </span>
+        </div>
         <div className="flex items-start justify-between gap-3">
           <div>
             <h3 className="text-lg font-bold tracking-tight text-white">{skin.name}</h3>

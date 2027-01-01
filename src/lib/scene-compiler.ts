@@ -357,23 +357,24 @@ function renderNodeBody(
   } else if (node.type === "city") {
     const weeks = stats.weeks.slice(-46);
     const sx = (w - 140) / Math.max(1, weeks.length);
-    const sy = Math.min(3.2, sx * 0.24);
-    const dx = Math.min(13, sx * 0.95);
-    const dyStep = sy * 2.1;
+    const sy = Math.min(3.0, Math.max(0.9, (h - 90) / Math.max(1, weeks.length * 1.45)));
+    const dx = Math.min(13, sx * 0.92);
+    const dyStep = sy * 1.95;
     const ox = 112;
-    const oy = 96;
+    const oy = Math.min(92, Math.max(58, h * 0.36));
     const ux = sx * 0.43;
     const uy = sy * 0.43;
     const vx = -dx * 0.43;
     const vy = dyStep * 0.43;
     const maxC = Math.max(1, stats.maxDayCount);
     const towers: string[] = [];
+    const maxTowerH = Math.max(18, Math.min(64, h * 0.25));
     for (let wx = 0; wx < weeks.length; wx++) {
       const wk = weeks[wx] || [];
       for (let d = 0; d < Math.min(7, wk.length); d++) {
         const day = wk[d];
         const lvl = Math.max(0, Math.min(4, day.level));
-        const bh = lvl === 0 ? 3 : Math.min(h * 0.26, 12 + lvl * 11 + (day.count / maxC) * 10);
+        const bh = lvl === 0 ? 3 : Math.min(maxTowerH, 8 + lvl * (maxTowerH * 0.19) + (day.count / maxC) * 6);
         const cx = ox + wx * sx - d * dx;
         const cy = oy + wx * sy + d * dyStep;
         const cn = [cx - ux - vx, cy - uy - vy];
@@ -394,11 +395,13 @@ function renderNodeBody(
         }
       }
     }
+    const cityClip = `cc-${id}`;
+    defs.push(`<clipPath id="${cityClip}"><rect x="1" y="1" width="${w - 2}" height="${h - 2}" rx="${r}"/></clipPath>`);
     content =
       `<rect width="${w}" height="${h}" rx="${r}" fill="${fillRef}" ${strokeAttr}/>` +
+      `<g clip-path="url(#${cityClip})">${towers.join("")}</g>` +
       `<text x="16" y="24" fill="${esc(node.accentPrimary)}" font-family="${esc(node.fontFamily)}" font-size="10.5" font-weight="700">&gt; ${esc(node.title)}</text>` +
-      `<text x="${w - 16}" y="24" text-anchor="end" fill="${esc(node.labelColor)}" font-family="${esc(node.fontFamily)}" font-size="10">${fmt(stats.totalContributions)} total · ${stats.activeDays}d active</text>` +
-      towers.join("");
+      `<text x="${w - 16}" y="24" text-anchor="end" fill="${esc(node.labelColor)}" font-family="${esc(node.fontFamily)}" font-size="10">${fmt(stats.totalContributions)} total · ${stats.activeDays}d active</text>`;
   } else if (node.type === "snake") {
     const weeks = stats.weeks.slice(-34);
     const step = (w - 40) / Math.max(1, weeks.length);

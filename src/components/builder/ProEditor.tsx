@@ -395,9 +395,12 @@ export function ProEditor({
     const el = mainRef.current;
     if (!el) return;
     const availW = el.clientWidth - 64;
-    const target = Math.max(0.45, Math.min(1.05, availW / scene.canvas.width));
+    const availH = el.clientHeight - 72;
+    const fitW = availW / scene.canvas.width;
+    const fitH = scene.canvas.height <= 960 ? availH / scene.canvas.height : fitW;
+    const target = Math.max(0.42, Math.min(1.05, Math.min(fitW, fitH)));
     setZoom(Math.round(target * 100) / 100);
-  }, [scene.canvas.width]);
+  }, [scene.canvas.width, scene.canvas.height]);
 
   useEffect(() => {
     fitZoom();
@@ -907,6 +910,7 @@ export function ProEditor({
                       onClick={() => {
                         const preset = buildAtomicPreset(key);
                         commit(preset);
+                        setSkinName(title);
                         setSelectedId(null);
                         showToast(`Loaded "${title}"`, true);
                       }}

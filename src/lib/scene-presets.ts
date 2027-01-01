@@ -135,7 +135,7 @@ function buildEditorialZine(): SceneDocument {
     version: 2,
     canvas: {
       width: 860,
-      height: 820,
+      height: 890,
       background: solidFill(paper),
       borderRadius: 6,
       borderColor: "#18181b",
@@ -401,7 +401,7 @@ function buildPixelRpgHud(): SceneDocument {
     version: 2,
     canvas: {
       width: 860,
-      height: 820,
+      height: 890,
       background: gradientFill("#140f24", "#1d1136", 145, "#0d172a"),
       borderRadius: 14,
       borderColor: gold,
@@ -451,8 +451,8 @@ function buildPixelRpgHud(): SceneDocument {
         fontFamily: MONO,
       })),
       // Contribution World Map (3D City!)
-      { ...base("rpg-city", "World Map Skyline", 34, 636, 792, 150, { borderRadius: 10, borderColor: "#8b5cf6", borderWidth: 2, fill: solidFill(panel) }), type: "city", title: "WORLD MAP  //  ACTIVITY TOWERS", accentPrimary: pink, accentSecondary: cyan, accentTertiary: gold, baseColor: "#241942", labelColor: "#e2e8f0", fontFamily: MONO },
-      makeText("rpg-foot", "Press Start", "PRESS ENTER TO FORK  ·  {{handle}}  ·  GITSKIN ARCADE", 34, 794, 792, 18, { font: MONO, size: 9.5, weight: 800, color: gold, align: "center", tracking: 1, anim: { preset: "blink", duration: 1.4, delay: 0, easing: "steps(2, start)", alternate: true } }),
+      { ...base("rpg-city", "World Map Skyline", 34, 636, 792, 214, { borderRadius: 10, borderColor: "#8b5cf6", borderWidth: 2, fill: solidFill(panel) }), type: "city", title: "WORLD MAP  //  ACTIVITY TOWERS", accentPrimary: pink, accentSecondary: cyan, accentTertiary: gold, baseColor: "#241942", labelColor: "#e2e8f0", fontFamily: MONO },
+      makeText("rpg-foot", "Press Start", "PRESS ENTER TO FORK  ·  {{handle}}  ·  GITSKIN ARCADE", 34, 860, 792, 20, { font: MONO, size: 9.5, weight: 800, color: gold, align: "center", tracking: 1, anim: { preset: "blink", duration: 1.4, delay: 0, easing: "steps(2, start)", alternate: true } }),
     ],
   };
 }
