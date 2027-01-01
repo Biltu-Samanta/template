@@ -64,7 +64,7 @@ export function ContextualToolbar({
   return (
     <div className="flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-white/[0.08] bg-[#101720] px-2.5 py-1.5">
       <div className="flex flex-wrap items-center gap-1">
-        <span className="max-w-[96px] truncate rounded-md bg-white/[0.06] px-1.5 py-1 text-[10px] font-semibold text-emerald-300" title={node.name}>
+        <span className="max-w-[82px] truncate rounded-md bg-white/[0.06] px-1.5 py-1 text-[10px] font-semibold text-emerald-300" title={node.name}>
           {node.name}
         </span>
 
@@ -128,14 +128,14 @@ export function ContextualToolbar({
               />
             </label>
 
-            <div className="flex items-center gap-1 pl-0.5">
+            <div className="flex items-center gap-0.5 pl-0.5">
               {TEXT_GRADIENT_PRESETS.slice(0, 3).map((gp) => (
                 <button
                   key={gp.id}
                   onClick={() => onUpdateNode({ textGradient: gp.spec } as Partial<SceneNode>)}
                   title={`Text gradient: ${gp.name}`}
                   style={{ background: gradientToCss(gp.spec) }}
-                  className="h-5 w-5 rounded-full border border-white/30 cursor-pointer hover:scale-110 transition"
+                  className="h-4.5 w-4.5 rounded-full border border-white/30 cursor-pointer hover:scale-110 transition"
                 />
               ))}
             </div>
@@ -251,14 +251,14 @@ export function ContextualToolbar({
         <div className="mx-1 h-4 w-px bg-white/10" />
         <button
           onClick={onOpenAnimate}
-          className={`inline-flex h-7 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold cursor-pointer ${
+          className={`inline-flex h-7 items-center gap-1 rounded-lg border px-2 text-[10.5px] font-semibold cursor-pointer ${
             node.animation.preset !== "none"
               ? "border-cyan-400/50 bg-cyan-500/15 text-cyan-200"
               : "border-white/10 bg-[#080d12] text-slate-300 hover:text-white"
           }`}
         >
           <Zap className="h-3 w-3" />
-          {node.animation.preset !== "none" ? `${node.animation.preset} · ${node.animation.duration}s` : "Animate"}
+          {node.animation.preset !== "none" ? `${node.animation.duration}s` : "Anim"}
         </button>
         <button
           onClick={onCenterH}

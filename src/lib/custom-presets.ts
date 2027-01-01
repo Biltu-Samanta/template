@@ -301,7 +301,7 @@ export function buildVinylSleeve(): SceneDocument {
       { ...base("vn-av", "Album Cover Photo", 62, 92, 174, 174, { borderRadius: 8, borderColor: coral, borderWidth: 2, fill: solidFill("#09090b") }), type: "image", sourceMode: "github_avatar", customDataUri: null, objectFit: "cover", altText: "Album Art", showReticles: false },
       txt("vn-title", "Album Title", "{{displayName}}", 256, 98, 296, 62, { font: SERIF, size: 36, weight: 700, color: ink, lh: 1.05, grad: { c1: ink, c2: coral, c3: gold } }),
       txt("vn-sub", "Artist Tagline", "THE {{topLang}} SESSIONS\n{{contributions}} commits · {{repos}} tracks", 256, 172, 290, 48, { font: MONO, size: 11.5, weight: 600, color: muted, lh: 1.55 }),
-      txt("vn-pill", "Limited Edition", "● NOW SPINNING", 256, 232, 134, 24, { font: MONO, size: 9.5, weight: 800, color: "#0b0b0f", fill: solidFill(coral), align: "center", radius: 99, bw: 0, anim: { preset: "pulse", duration: 2.2, delay: 0, easing: "ease-in-out", alternate: true } }),
+      txt("vn-pill", "Limited Edition", "● NOW SPINNING", 256, 232, 138, 26, { font: MONO, size: 9.5, weight: 800, color: "#ffffff", fill: solidFill("#be123c"), border: "#fb7185", bw: 1, align: "center", radius: 99, anim: { preset: "pulse", duration: 2.2, delay: 0, easing: "ease-in-out", alternate: true } }),
       txt("vn-foot-s", "Sleeve Liner", "PRODUCED BY {{handle}}  ·  BEST STREAK {{bestStreak}}  ·  {{stars}}★", 62, 344, 486, 22, { font: MONO, size: 10, weight: 700, color: "#cbd5e1", tracking: 0.4 }),
       // Tracklist (4 repo cards!)
       txt("vn-tl", "Tracklist Header", "♫  SIDE A TRACKLIST  //  TOP REPOSITORIES", 36, 418, 480, 22, { font: MONO, size: 11, weight: 800, color: gold, tracking: 0.7 }),

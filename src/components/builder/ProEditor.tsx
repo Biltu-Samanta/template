@@ -1042,7 +1042,11 @@ export function ProEditor({
                           top: node.y,
                           width: node.width,
                           height: node.height,
-                          zIndex: active ? 30 : idx + 2,
+                          zIndex: active
+                            ? 60
+                            : node.type === "shape"
+                              ? idx + 2
+                              : idx + 25,
                         }}
                         onClick={(e) => {
                           e.stopPropagation();

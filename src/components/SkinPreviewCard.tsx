@@ -36,10 +36,10 @@ export function SkinPreviewCard({
         <img
           src={previewSrc}
           alt={`${skin.name} live preview for ${username}`}
-          className={`${skin.scene ? "aspect-[16/7.6] object-cover object-top" : "h-auto"} w-full rounded-lg transition duration-300 group-hover:scale-[1.015]`}
+          className={`${skin.scene ? "aspect-[16/9.2] object-cover object-top" : "h-auto"} w-full rounded-lg transition duration-300 group-hover:scale-[1.015]`}
         />
         {skin.scene && (
-          <div className="pointer-events-none absolute inset-x-3 bottom-3 h-10 rounded-b-lg bg-gradient-to-t from-[#0c1218]/90 via-[#0c1218]/35 to-transparent" />
+          <div className="pointer-events-none absolute inset-x-3 bottom-3 h-14 rounded-b-lg bg-gradient-to-t from-[#0c1218] via-[#0c1218]/45 to-transparent" />
         )}
       </Link>
 

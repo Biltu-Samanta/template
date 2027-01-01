@@ -205,11 +205,22 @@ function renderNodeBody(
       .map((role, i) => {
         const clip = `tc-${id}-${i}`;
         const t0 = (i / roles.length) * 100;
-        const t1 = ((i + 0.3) / roles.length) * 100;
+        const t1 = ((i + 0.25) / roles.length) * 100;
         const t2 = ((i + 0.78) / roles.length) * 100;
         const t3 = ((i + 0.94) / roles.length) * 100;
         const estW = Math.max(80, Math.round(role.length * node.fontSize * 0.64 + 18));
         if (animationsEnabled) {
+          if (i === 0) {
+            // Start role 0 already visible at t=0 so previews/snapshots never look blank
+            cssList.push(
+              `@keyframes tw-${id}-${i}{0%,${t2.toFixed(1)}%{width:${estW}px}${t3.toFixed(1)}%,100%{width:0}}` +
+                `@keyframes tv-${id}-${i}{0%,${t3.toFixed(1)}%{opacity:1}${Math.min(100, t3 + 0.1).toFixed(1)}%,100%{opacity:0}}`
+            );
+            defs.push(
+              `<clipPath id="${clip}"><rect x="${prefixW}" y="0" width="${estW}" height="${h}" style="animation:tw-${id}-${i} ${total.toFixed(2)}s steps(24,end) infinite"/></clipPath>`
+            );
+            return `<text x="${prefixW}" y="${h / 2 + node.fontSize * 0.35}" clip-path="url(#${clip})" fill="${esc(node.textColor)}" font-family="${esc(node.fontFamily)}" font-size="${node.fontSize}" font-weight="${node.fontWeight}" style="opacity:1;animation:tv-${id}-${i} ${total.toFixed(2)}s linear infinite">${esc(role)}</text>`;
+          }
           cssList.push(
             `@keyframes tw-${id}-${i}{0%,${t0.toFixed(1)}%{width:0}${t1.toFixed(1)}%,${t2.toFixed(1)}%{width:${estW}px}${t3.toFixed(1)}%,100%{width:0}}` +
               `@keyframes tv-${id}-${i}{0%,${Math.max(0, t0 - 0.1).toFixed(1)}%{opacity:0}${t0.toFixed(1)}%,${t3.toFixed(1)}%{opacity:1}${Math.min(100, t3 + 0.1).toFixed(1)}%,100%{opacity:0}}`
