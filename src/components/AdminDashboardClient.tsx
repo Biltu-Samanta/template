@@ -25,10 +25,12 @@ export function AdminDashboardClient({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status: next }),
     });
-    if (!res.ok) { const data=await res.json(); window.alert(data.error || "Could not update this skin."); return; }
-    if (res.ok) {
-      setSkins((prev) => prev.map((s) => (s.id === skin.id ? { ...s, status: next } : s)));
+    if (!res.ok) {
+      const data = await res.json();
+      window.alert(data.error || "Could not update this skin.");
+      return;
     }
+    setSkins((prev) => prev.map((s) => (s.id === skin.id ? { ...s, status: next } : s)));
   }
 
   async function toggleFeatured(skin: SkinRecord) {
@@ -38,56 +40,48 @@ export function AdminDashboardClient({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ featured: next }),
     });
-    if (!res.ok) { const data=await res.json(); window.alert(data.error || "Could not update this skin."); return; }
-    if (res.ok) {
-      setSkins((prev) => prev.map((s) => (s.id === skin.id ? { ...s, featured: next } : s)));
+    if (!res.ok) {
+      const data = await res.json();
+      window.alert(data.error || "Could not update this skin.");
+      return;
     }
+    setSkins((prev) => prev.map((s) => (s.id === skin.id ? { ...s, featured: next } : s)));
   }
 
   async function removeSkin(skin: SkinRecord) {
     const res = await studioFetch(`/api/skins/${encodeURIComponent(skin.id)}`, { method: "DELETE" });
-    if (!res.ok) { const data=await res.json(); window.alert(data.error || "Could not delete this skin."); return; }
-    if (res.ok) setSkins((prev) => prev.filter((s) => s.id !== skin.id));
+    if (!res.ok) {
+      const data = await res.json();
+      window.alert(data.error || "Could not delete this skin.");
+      return;
+    }
+    setSkins((prev) => prev.filter((s) => s.id !== skin.id));
   }
 
   const price = (cents: number) => (cents === 0 ? "Free" : `$${(cents / 100).toFixed(2)}`);
-  const kpis = [
-    { label: "Total skins", value: skins.length },
-    { label: "Published", value: publishedCount },
-    { label: "Uses & sales", value: totalUses },
-    { label: "Demo order value", value: `$${(demoRevenue / 100).toFixed(2)}` },
-  ];
 
   return (
     <div className="mx-auto max-w-7xl space-y-10 px-5 py-10">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-6">
         <div>
-          <p className="eyebrow">Dashboard</p>
-          <h1 className="display mt-2 text-5xl">Your skins</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Manage listings, prices, featured spots and unlocks.</p>
+          <h1 className="display text-4xl text-foreground">Skins dashboard</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            {skins.length} total, {publishedCount} published, {totalUses} uses, ${(demoRevenue / 100).toFixed(2)} demo order value.
+          </p>
         </div>
         <Link href="/builder" className="btn btn-ink">
           <Plus className="h-4 w-4" />
-          Design new skin
+          New skin
         </Link>
       </div>
 
-      <dl className="grid grid-cols-2 overflow-hidden rounded-2xl border border-border bg-card lg:grid-cols-4">
-        {kpis.map((k) => (
-          <div key={k.label} className="border-border p-5 max-lg:odd:border-r max-lg:[&:nth-child(n+3)]:border-t lg:border-l lg:first:border-l-0">
-            <dt className="eyebrow">{k.label}</dt>
-            <dd className="mt-2 font-display text-4xl">{k.value}</dd>
-          </div>
-        ))}
-      </dl>
-
       <section>
-        <h2 className="font-display text-3xl">Catalog <span className="text-muted-foreground">({skins.length})</span></h2>
-        <div className="mt-4 overflow-x-auto rounded-2xl border border-border bg-card">
+        <h2 className="text-lg font-semibold text-foreground">Catalog</h2>
+        <div className="mt-3 overflow-x-auto border-t border-b border-border bg-card">
           <table className="w-full min-w-[720px] text-left text-sm">
-            <thead className="border-b border-border">
-              <tr className="eyebrow [&>th]:px-4 [&>th]:py-3 [&>th]:font-normal">
-                <th>Skin</th>
+            <thead className="border-b border-border bg-muted/60">
+              <tr className="text-xs font-medium text-muted-foreground [&>th]:px-4 [&>th]:py-2.5">
+                <th>Name</th>
                 <th>Category</th>
                 <th>Price</th>
                 <th>Status</th>
@@ -98,9 +92,9 @@ export function AdminDashboardClient({
             </thead>
             <tbody className="divide-y divide-border">
               {skins.map((skin) => (
-                <tr key={skin.id} className="hover:bg-muted/60 [&>td]:px-4 [&>td]:py-3">
+                <tr key={skin.id} className="hover:bg-muted/40 [&>td]:px-4 [&>td]:py-3">
                   <td>
-                    <div className="font-medium">{skin.name}</div>
+                    <div className="font-medium text-foreground">{skin.name}</div>
                     <div className="font-mono text-[11px] text-muted-foreground">/skins/{skin.slug}</div>
                   </td>
                   <td className="text-muted-foreground">{skin.category}</td>
@@ -108,8 +102,10 @@ export function AdminDashboardClient({
                   <td>
                     <button
                       onClick={() => toggleStatus(skin)}
-                      title="Click to change status"
-                      className={`tag cursor-pointer ${skin.status === "published" ? "tag-accent" : ""}`}
+                      title="Toggle status"
+                      className={`meta-chip cursor-pointer capitalize ${
+                        skin.status === "published" ? "meta-chip-active" : ""
+                      }`}
                     >
                       {skin.status}
                     </button>
@@ -117,9 +113,13 @@ export function AdminDashboardClient({
                   <td>
                     <button
                       onClick={() => toggleFeatured(skin)}
-                      className={`cursor-pointer text-xs ${skin.featured ? "font-semibold text-primary" : "text-muted-foreground hover:text-foreground"}`}
+                      className={`cursor-pointer text-xs ${
+                        skin.featured
+                          ? "font-semibold text-primary"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
                     >
-                      {skin.featured ? "★ Featured" : "☆ Standard"}
+                      {skin.featured ? "Featured" : "Standard"}
                     </button>
                   </td>
                   <td className="font-mono text-xs text-muted-foreground">{skin.salesCount}</td>
@@ -128,10 +128,19 @@ export function AdminDashboardClient({
                       <Link href={`/builder?skin=${encodeURIComponent(skin.slug)}`} className="btn btn-line btn-sm">
                         <Wand2 className="h-3.5 w-3.5" /> Edit
                       </Link>
-                      <Link href={`/skins/${encodeURIComponent(skin.slug)}`} className="ed-icon" title="View listing">
+                      <Link
+                        href={`/skins/${encodeURIComponent(skin.slug)}`}
+                        className="ed-icon"
+                        title="Open listing"
+                      >
                         <ExternalLink className="h-4 w-4" />
                       </Link>
-                      <button onClick={() => removeSkin(skin)} className="ed-icon cursor-pointer hover:text-destructive" title="Delete skin" aria-label={`Delete ${skin.name}`}>
+                      <button
+                        onClick={() => removeSkin(skin)}
+                        className="ed-icon cursor-pointer hover:text-destructive"
+                        title="Delete skin"
+                        aria-label={`Delete ${skin.name}`}
+                      >
                         <Trash2 className="h-4 w-4" />
                       </button>
                     </div>
@@ -144,20 +153,22 @@ export function AdminDashboardClient({
       </section>
 
       <section>
-        <h2 className="font-display text-3xl">Recent unlocks <span className="text-muted-foreground">({orders.length})</span></h2>
+        <h2 className="text-lg font-semibold text-foreground">Recent unlocks</h2>
         {orders.length === 0 ? (
-          <p className="mt-3 rounded-2xl border border-dashed border-input px-5 py-8 text-center text-sm text-muted-foreground">
-            No unlocks yet. Open any skin and unlock it to see it here.
+          <p className="mt-3 border border-dashed border-input bg-card px-5 py-8 text-center text-sm text-muted-foreground">
+            No unlocks yet. Open any skin listing to try unlocking and exporting it.
           </p>
         ) : (
-          <ul className="mt-4 divide-y divide-border rounded-2xl border border-border bg-card text-sm">
+          <ul className="mt-3 divide-y divide-border border-t border-b border-border bg-card text-sm">
             {orders.slice(0, 10).map((ord) => (
               <li key={ord.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
                 <span>
-                  <span className="font-medium">{ord.skinName}</span>
+                  <span className="font-medium text-foreground">{ord.skinName}</span>
                   <span className="ml-2 font-mono text-xs text-muted-foreground">{ord.buyerEmail}</span>
                 </span>
-                <span className="font-mono text-xs text-muted-foreground">{price(ord.amountCents)} · {ord.status}</span>
+                <span className="font-mono text-xs text-muted-foreground">
+                  {price(ord.amountCents)} ({ord.status})
+                </span>
               </li>
             ))}
           </ul>

@@ -357,7 +357,7 @@ export function ProInspector({
             <button
               type="button"
               onClick={onOpenCanvasSettings}
-              className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-3.5 py-1.5 text-[11px] font-semibold text-foreground transition hover:border-primary/50 hover:text-primary cursor-pointer"
+              className="mt-4 inline-flex items-center gap-1.5 rounded-[5px] border border-input bg-card px-3 py-1.5 text-[12px] font-medium text-foreground transition hover:border-foreground cursor-pointer"
             >
               <SlidersHorizontal className="h-3.5 w-3.5" />
               Canvas &amp; Theme
@@ -373,7 +373,7 @@ export function ProInspector({
       {/* Clean header */}
       <div className="flex items-center justify-between border-b border-border px-4 py-3">
         <div className="min-w-0 flex-1">
-          <div className="text-[10px] font-mono uppercase tracking-wider text-primary">
+          <div className="text-[11px] font-medium capitalize text-primary">
             {node.type.replace("_", " ")}
           </div>
           <input

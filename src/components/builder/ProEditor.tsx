@@ -694,7 +694,8 @@ export function ProEditor({
 
   const [zoom, setZoom] = useState(0.76);
   const [animatePreview, setAnimatePreview] = useState(true);
-  const [guides, setGuides] = useState<{ x: number | null; y: number | null }>({ x: null, y: null });
+  const [panMode, setPanMode] = useState<"idle" | "ready" | "panning">("idle");
+  const [dropGhost, setDropGhost] = useState<{ x: number; y: number } | null>(null);
   const [toast, setToast] = useState<{ msg: string; canUndo?: boolean } | null>(null);
 
   const [exportOpen, setExportOpen] = useState(false);
@@ -705,18 +706,48 @@ export function ProEditor({
 
   const mainRef = useRef<HTMLElement | null>(null);
   const canvasRef = useRef<HTMLDivElement | null>(null);
+  const guideXRef = useRef<HTMLDivElement | null>(null);
+  const guideYRef = useRef<HTMLDivElement | null>(null);
+  const liveHudRef = useRef<HTMLDivElement | null>(null);
+  const hitboxMapRef = useRef<Map<string, HTMLDivElement>>(new Map());
+  const sceneRef = useRef(scene);
+  sceneRef.current = scene;
+  const selectedIdRef = useRef(selectedId);
+  selectedIdRef.current = selectedId;
+  const hasAutoFitRef = useRef(false);
+  const spaceDownRef = useRef(false);
+  const panRef = useRef<{
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    origScrollLeft: number;
+    origScrollTop: number;
+  } | null>(null);
+  const nudgeSnapshotRef = useRef<SceneDocument | null>(null);
+  const nudgeTimerRef = useRef<number | null>(null);
   const interactionRef = useRef<{
     kind: "move" | "resize";
     handle?: ResizeHandle;
     id: string;
     moveIds: string[];
     origPositions: Record<string, { x: number; y: number }>;
+    origNodes: Record<string, { x: number; y: number; width: number; height: number; rotation: number }>;
     startClientX: number;
     startClientY: number;
+    latestClientX: number;
+    latestClientY: number;
+    shiftKey: boolean;
+    altKey: boolean;
     origX: number;
     origY: number;
     origW: number;
     origH: number;
+    curX: number;
+    curY: number;
+    curW: number;
+    curH: number;
+    activated: boolean;
+    rafId: number | null;
     snapshot: SceneDocument;
   } | null>(null);
 
@@ -726,36 +757,69 @@ export function ProEditor({
   }, []);
 
   const zoomRef = useRef(zoom);
-  zoomRef.current=zoom;
-  useEffect(()=>{
-    const el=mainRef.current; if(!el) return;
-    const wheel=(e:WheelEvent)=>{
-      if(!e.ctrlKey && !e.metaKey) return;
+  zoomRef.current = zoom;
+
+  const applyZoom = useCallback((rawNext: number, anchorClientX?: number, anchorClientY?: number) => {
+    const el = mainRef.current;
+    const old = zoomRef.current;
+    const next = Math.max(0.15, Math.min(3, Math.round(rawNext * 1000) / 1000));
+    if (Math.abs(next - old) < 0.0005) return;
+    zoomRef.current = next;
+    if (el) {
+      const rect = el.getBoundingClientRect();
+      const px = anchorClientX !== undefined ? anchorClientX - rect.left : el.clientWidth / 2;
+      const py = anchorClientY !== undefined ? anchorClientY - rect.top : el.clientHeight / 2;
+      const sx = ((el.scrollLeft + px) * next) / old - px;
+      const sy = ((el.scrollTop + py) * next) / old - py;
+      setZoom(next);
+      requestAnimationFrame(() => {
+        el.scrollLeft = sx;
+        el.scrollTop = sy;
+      });
+    } else {
+      setZoom(next);
+    }
+  }, []);
+
+  useEffect(() => {
+    const el = mainRef.current;
+    if (!el) return;
+    const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
-      const old=zoomRef.current;
-      const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?el.clientHeight:1);
-      const next=Math.max(.2,Math.min(2,old*Math.exp(-delta*.0015)));
-      const rect=el.getBoundingClientRect();const px=e.clientX-rect.left,py=e.clientY-rect.top;
-      const sx=(el.scrollLeft+px)*next/old-px,sy=(el.scrollTop+py)*next/old-py;
-      zoomRef.current=next;setZoom(next);requestAnimationFrame(()=>{el.scrollLeft=sx;el.scrollTop=sy;});
+      const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientHeight : 1);
+      const factor = Math.exp(-delta * 0.0018);
+      applyZoom(zoomRef.current * factor, e.clientX, e.clientY);
     };
-    el.addEventListener("wheel",wheel,{passive:false});return ()=>el.removeEventListener("wheel",wheel);
-  },[]);
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => el.removeEventListener("wheel", wheel);
+  }, [applyZoom]);
+
   const fitZoom = useCallback(() => {
     const el = mainRef.current;
     if (!el) return;
     const padding = window.getComputedStyle(el);
     const availW = el.clientWidth - parseFloat(padding.paddingLeft) - parseFloat(padding.paddingRight);
     const availH = el.clientHeight - parseFloat(padding.paddingTop) - parseFloat(padding.paddingBottom);
-    setZoom(canvasFitZoom(availW, availH, scene.canvas.width, scene.canvas.height));
-  }, [scene.canvas.width, scene.canvas.height]);
+    const fitted = canvasFitZoom(availW, availH, sceneRef.current.canvas.width, sceneRef.current.canvas.height);
+    zoomRef.current = fitted;
+    setZoom(fitted);
+  }, []);
 
+  // Auto-fit once on initial canvas mount only so toggling sidebars never wipes out user zoom
   useEffect(() => {
     const el = mainRef.current;
-    if (!el) return;
-    const observer = new ResizeObserver(() => fitZoom());
+    if (!el || hasAutoFitRef.current) return;
+    const run = () => {
+      if (hasAutoFitRef.current) return;
+      if (el.clientWidth > 0 && el.clientHeight > 0) {
+        hasAutoFitRef.current = true;
+        fitZoom();
+      }
+    };
+    run();
+    const observer = new ResizeObserver(run);
     observer.observe(el);
-    fitZoom();
     return () => observer.disconnect();
   }, [fitZoom]);
 
@@ -1439,12 +1503,30 @@ export function ProEditor({
   }
 
   // Handle Drag-from-Sidebar or OS Image File Drop onto exact Canvas (x, y)
-  function handleCanvasDrop(e: React.DragEvent) {
+  function handleCanvasDragOver(e: React.DragEvent) {
     e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
     if (!canvasRef.current) return;
     const rect = canvasRef.current.getBoundingClientRect();
-    const x = (e.clientX - rect.left) / zoom;
-    const y = (e.clientY - rect.top) / zoom;
+    const curZoom = zoomRef.current;
+    const x = Math.max(0, Math.min(sceneRef.current.canvas.width, Math.round((e.clientX - rect.left) / curZoom)));
+    const y = Math.max(0, Math.min(sceneRef.current.canvas.height, Math.round((e.clientY - rect.top) / curZoom)));
+    setDropGhost((prev) => (prev && prev.x === x && prev.y === y ? prev : { x, y }));
+  }
+
+  function handleCanvasDragLeave(e: React.DragEvent) {
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+    setDropGhost(null);
+  }
+
+  function handleCanvasDrop(e: React.DragEvent) {
+    e.preventDefault();
+    setDropGhost(null);
+    if (!canvasRef.current) return;
+    const rect = canvasRef.current.getBoundingClientRect();
+    const curZoom = zoomRef.current;
+    const x = (e.clientX - rect.left) / curZoom;
+    const y = (e.clientY - rect.top) / curZoom;
     const droppedFile = e.dataTransfer.files?.[0];
     if (droppedFile) {
       void importImageFile(droppedFile, { x, y });
@@ -1452,13 +1534,13 @@ export function ProEditor({
     }
     const payload = e.dataTransfer.getData("application/gitskin-item");
     if (!payload) return;
-    const { kind, techId, extra, gifId, favoriteId } = JSON.parse(payload) as {
-      kind: string;
-      techId?: string;
-      extra?: string;
-      gifId?: string;
-      favoriteId?: string;
-    };
+    let parsed: { kind: string; techId?: string; extra?: string; gifId?: string; favoriteId?: string };
+    try {
+      parsed = JSON.parse(payload) as typeof parsed;
+    } catch {
+      return;
+    }
+    const { kind, techId, extra, gifId, favoriteId } = parsed;
     if (kind === "favorite" && favoriteId) {
       const fav = favorites.items.find((f) => f.id === favoriteId);
       if (fav) placeFavoriteItem(fav, { x, y });
@@ -1476,14 +1558,66 @@ export function ProEditor({
     placeNode(kind, techId, { x, y }, extra);
   }
 
-  // Pointer Move / Resize with Magnetic Snap Guides
+  // Silky 60/120fps Pointer Engine:
+  // - Move & Resize update SVG <g data-gitskin-node> + hit-boxes directly via rAF (zero SVG re-compile mid-drag!)
+  // - 3px drag threshold prevents accidental micro-nudges on clicks
+  // - Shift locks axis (move) or aspect ratio (corner resize); Alt bypasses snapping (move) or scales from center (resize)
+  // - Space + Drag or Middle-Mouse pans canvas smoothly
   useEffect(() => {
-    function onMove(e: PointerEvent) {
+    const clearDragVisuals = () => {
+      if (guideXRef.current) guideXRef.current.style.display = "none";
+      if (guideYRef.current) guideYRef.current.style.display = "none";
+      if (liveHudRef.current) liveHudRef.current.style.display = "none";
+      delete document.body.dataset["studioDrag"];
+    };
+
+    const getSvgNode = (nodeId: string): SVGGElement | null =>
+      canvasRef.current?.querySelector(`[data-gitskin-node="${CSS.escape(nodeId)}"]`) ?? null;
+
+    const resetNodeTransforms = (it: NonNullable<typeof interactionRef.current>) => {
+      for (const id of it.moveIds) {
+        const box = hitboxMapRef.current.get(id);
+        if (box) {
+          box.style.transform = "";
+          if (it.kind === "resize") {
+            const orig = it.origNodes[id];
+            if (orig) {
+              box.style.left = `${orig.x}px`;
+              box.style.top = `${orig.y}px`;
+              box.style.width = `${orig.width}px`;
+              box.style.height = `${orig.height}px`;
+            }
+          }
+        }
+        const g = getSvgNode(id);
+        const orig = it.origNodes[id];
+        if (g && orig) {
+          const rot = orig.rotation ? ` rotate(${orig.rotation} ${orig.width / 2} ${orig.height / 2})` : "";
+          g.setAttribute("transform", `translate(${orig.x.toFixed(1)}, ${orig.y.toFixed(1)})${rot}`);
+        }
+      }
+    };
+
+    const runFrame = () => {
       const it = interactionRef.current;
       if (!it) return;
-      const dx = (e.clientX - it.startClientX) / zoom;
-      const dy = (e.clientY - it.startClientY) / zoom;
+      it.rafId = null;
 
+      const curZoom = Math.max(0.15, zoomRef.current);
+      const rawDx = (it.latestClientX - it.startClientX) / curZoom;
+      const rawDy = (it.latestClientY - it.startClientY) / curZoom;
+
+      // Require 3px screen movement before beginning a move drag so clicks stay crisp
+      if (!it.activated) {
+        if (Math.hypot(it.latestClientX - it.startClientX, it.latestClientY - it.startClientY) < 3) {
+          return;
+        }
+        it.activated = true;
+        document.body.dataset["studioDrag"] = it.kind;
+      }
+
+      const doc = sceneRef.current;
+      const snapTol = Math.min(10, Math.max(3, 6 / curZoom));
       let nx = it.origX;
       let ny = it.origY;
       let nw = it.origW;
@@ -1492,86 +1626,284 @@ export function ProEditor({
       let gy: number | null = null;
 
       if (it.kind === "move") {
+        let dx = rawDx;
+        let dy = rawDy;
+        if (it.shiftKey) {
+          if (Math.abs(dx) >= Math.abs(dy)) dy = 0;
+          else dx = 0;
+        }
         nx = it.origX + dx;
         ny = it.origY + dy;
-        const cx = scene.canvas.width / 2;
-        if (Math.abs(nx + nw / 2 - cx) < 8) {
-          nx = cx - nw / 2;
-          gx = cx;
+
+        if (!it.altKey) {
+          const moveSet = new Set(it.moveIds);
+          const xTargets: number[] = [0, doc.canvas.width / 2, doc.canvas.width];
+          const yTargets: number[] = [0, doc.canvas.height / 2, doc.canvas.height];
+          for (const other of doc.nodes) {
+            if (!other.visible || moveSet.has(other.id)) continue;
+            xTargets.push(other.x, other.x + other.width / 2, other.x + other.width);
+            yTargets.push(other.y, other.y + other.height / 2, other.y + other.height);
+          }
+
+          let bestDx = snapTol + 1;
+          for (const t of xTargets) {
+            for (const offset of [0, nw / 2, nw]) {
+              const dist = Math.abs(nx + offset - t);
+              if (dist < bestDx) {
+                bestDx = dist;
+                nx = t - offset;
+                gx = t;
+              }
+            }
+          }
+          if (gx === null) nx = Math.round(nx);
+
+          let bestDy = snapTol + 1;
+          for (const t of yTargets) {
+            for (const offset of [0, nh / 2, nh]) {
+              const dist = Math.abs(ny + offset - t);
+              if (dist < bestDy) {
+                bestDy = dist;
+                ny = t - offset;
+                gy = t;
+              }
+            }
+          }
+          if (gy === null) ny = Math.round(ny);
         } else {
-          nx = Math.round(nx / 4) * 4;
+          nx = Math.round(nx);
+          ny = Math.round(ny);
         }
-        ny = Math.round(ny / 4) * 4;
-        for (const other of scene.nodes) {
-          if (other.id === it.id || !other.visible) continue;
-          if (gx === null && Math.abs(nx - other.x) < 5) { nx = other.x; gx = other.x; }
-          if (gy === null && Math.abs(ny - other.y) < 5) { ny = other.y; gy = other.y; }
+
+        const deltaX = nx - it.origX;
+        const deltaY = ny - it.origY;
+        for (const id of it.moveIds) {
+          const orig = it.origNodes[id];
+          const box = hitboxMapRef.current.get(id);
+          if (box) box.style.transform = `translate3d(${deltaX}px, ${deltaY}px, 0)`;
+          const g = getSvgNode(id);
+          if (g && orig) {
+            const rot = orig.rotation ? ` rotate(${orig.rotation} ${orig.width / 2} ${orig.height / 2})` : "";
+            g.setAttribute(
+              "transform",
+              `translate(${(orig.x + deltaX).toFixed(1)}, ${(orig.y + deltaY).toFixed(1)})${rot}`,
+            );
+          }
         }
       } else if (it.handle) {
         const hnd = it.handle;
-        if (hnd.includes("e")) nw = Math.max(16, it.origW + dx);
-        if (hnd.includes("s")) nh = Math.max(10, it.origH + dy);
+        const fromCenter = it.altKey;
+        const isCorner = hnd.length === 2;
+        const aspect = it.origW / Math.max(1, it.origH);
+
+        let left = it.origX;
+        let top = it.origY;
+        let right = it.origX + it.origW;
+        let bottom = it.origY + it.origH;
+
+        if (hnd.includes("e")) {
+          right = it.origX + it.origW + rawDx;
+          if (fromCenter) left = it.origX - rawDx;
+        }
         if (hnd.includes("w")) {
-          const d = Math.min(dx, it.origW - 16);
-          nx = it.origX + d;
-          nw = it.origW - d;
+          left = it.origX + rawDx;
+          if (fromCenter) right = it.origX + it.origW - rawDx;
+        }
+        if (hnd.includes("s")) {
+          bottom = it.origY + it.origH + rawDy;
+          if (fromCenter) top = it.origY - rawDy;
         }
         if (hnd.includes("n")) {
-          const d = Math.min(dy, it.origH - 10);
-          ny = it.origY + d;
-          nh = it.origH - d;
+          top = it.origY + rawDy;
+          if (fromCenter) bottom = it.origY + it.origH - rawDy;
         }
-        nw = Math.round(nw / 2) * 2;
-        nh = Math.round(nh / 2) * 2;
+
+        nw = Math.max(16, right - left);
+        nh = Math.max(10, bottom - top);
+
+        // Shift locks aspect ratio on corner drags for smooth proportional scaling / upscaling
+        if (it.shiftKey && isCorner) {
+          if (nw / Math.max(1, nh) > aspect) {
+            nh = Math.max(10, nw / aspect);
+          } else {
+            nw = Math.max(16, nh * aspect);
+          }
+        }
+
+        if (fromCenter) {
+          nx = it.origX + (it.origW - nw) / 2;
+          ny = it.origY + (it.origH - nh) / 2;
+        } else {
+          nx = hnd.includes("w") ? it.origX + it.origW - nw : it.origX;
+          ny = hnd.includes("n") ? it.origY + it.origH - nh : it.origY;
+        }
+
+        nx = Math.round(nx);
+        ny = Math.round(ny);
+        nw = Math.round(nw);
+        nh = Math.round(nh);
+
+        const box = hitboxMapRef.current.get(it.id);
+        if (box) {
+          box.style.left = `${nx}px`;
+          box.style.top = `${ny}px`;
+          box.style.width = `${nw}px`;
+          box.style.height = `${nh}px`;
+        }
+        const g = getSvgNode(it.id);
+        const orig = it.origNodes[it.id];
+        if (g && orig) {
+          const sx = nw / Math.max(1, orig.width);
+          const sy = nh / Math.max(1, orig.height);
+          const rot = orig.rotation ? ` rotate(${orig.rotation} ${orig.width / 2} ${orig.height / 2})` : "";
+          g.setAttribute("transform", `translate(${nx.toFixed(1)}, ${ny.toFixed(1)}) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})${rot}`);
+        }
       }
 
-      setGuides({ x: gx, y: gy });
-      setScene((prev) => ({
-        ...prev,
-        nodes: prev.nodes.map((n) => {
-          if (it.kind === "move" && it.moveIds.includes(n.id)) {
-            const deltaX = nx - it.origX;
-            const deltaY = ny - it.origY;
-            const origP = it.origPositions[n.id];
-            if (origP) {
-              return { ...n, x: origP.x + deltaX, y: origP.y + deltaY } as SceneNode;
-            }
-          }
-          return n.id === it.id ? ({ ...n, x: nx, y: ny, width: nw, height: nh } as SceneNode) : n;
-        }),
-      }));
+      it.curX = nx;
+      it.curY = ny;
+      it.curW = nw;
+      it.curH = nh;
+
+      if (guideXRef.current) {
+        if (gx !== null) {
+          guideXRef.current.style.left = `${gx}px`;
+          guideXRef.current.style.display = "block";
+        } else {
+          guideXRef.current.style.display = "none";
+        }
+      }
+      if (guideYRef.current) {
+        if (gy !== null) {
+          guideYRef.current.style.top = `${gy}px`;
+          guideYRef.current.style.display = "block";
+        } else {
+          guideYRef.current.style.display = "none";
+        }
+      }
+      if (liveHudRef.current) {
+        const inv = Math.min(2.6, Math.max(0.65, 1 / curZoom));
+        liveHudRef.current.style.display = "block";
+        liveHudRef.current.style.left = `${nx}px`;
+        liveHudRef.current.style.top = `${ny + nh + 8 * inv}px`;
+        liveHudRef.current.style.transform = `scale(${inv})`;
+        liveHudRef.current.textContent =
+          it.kind === "resize"
+            ? `${nw} × ${nh}`
+            : `${nx}, ${ny}`;
+      }
+    };
+
+    function onMove(e: PointerEvent) {
+      const pan = panRef.current;
+      if (pan && mainRef.current) {
+        mainRef.current.scrollLeft = pan.origScrollLeft - (e.clientX - pan.startClientX);
+        mainRef.current.scrollTop = pan.origScrollTop - (e.clientY - pan.startClientY);
+        return;
+      }
+      const it = interactionRef.current;
+      if (!it) return;
+      it.latestClientX = e.clientX;
+      it.latestClientY = e.clientY;
+      it.shiftKey = e.shiftKey;
+      it.altKey = e.altKey;
+      if (it.rafId === null) {
+        it.rafId = requestAnimationFrame(runFrame);
+      }
     }
 
     function onUp() {
+      if (panRef.current) {
+        panRef.current = null;
+        delete document.body.dataset["studioDrag"];
+        setPanMode(spaceDownRef.current ? "ready" : "idle");
+        return;
+      }
       const it = interactionRef.current;
-      if (it) {
+      if (!it) return;
+      if (it.rafId !== null) {
+        cancelAnimationFrame(it.rafId);
+        it.rafId = null;
+      }
+      if (it.activated) {
+        runFrame();
+        const finalX = it.curX;
+        const finalY = it.curY;
+        const finalW = it.curW;
+        const finalH = it.curH;
         const moved =
-          it.origX !== scene.nodes.find((n) => n.id === it.id)?.x ||
-          it.origY !== scene.nodes.find((n) => n.id === it.id)?.y ||
-          it.origW !== scene.nodes.find((n) => n.id === it.id)?.width ||
-          it.origH !== scene.nodes.find((n) => n.id === it.id)?.height;
+          finalX !== it.origX ||
+          finalY !== it.origY ||
+          finalW !== it.origW ||
+          finalH !== it.origH;
+        resetNodeTransforms(it);
         if (moved) {
+          const deltaX = finalX - it.origX;
+          const deltaY = finalY - it.origY;
           setHistory((h) => [...h.slice(-24), it.snapshot]);
           setFuture([]);
+          setScene((prev) => ({
+            ...prev,
+            nodes: prev.nodes.map((n) => {
+              if (it.kind === "move" && it.moveIds.includes(n.id)) {
+                const origP = it.origPositions[n.id];
+                if (origP) {
+                  return { ...n, x: origP.x + deltaX, y: origP.y + deltaY } as SceneNode;
+                }
+              }
+              return n.id === it.id
+                ? ({ ...n, x: finalX, y: finalY, width: finalW, height: finalH } as SceneNode)
+                : n;
+            }),
+          }));
         }
-        interactionRef.current = null;
-        setGuides({ x: null, y: null });
       }
+      interactionRef.current = null;
+      clearDragVisuals();
     }
 
-    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointermove", onMove, { passive: true });
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
     return () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      clearDragVisuals();
     };
-  }, [zoom, scene.canvas.width, scene.nodes]);
+  }, []);
 
-  // Keyboard shortcuts
+  // Keyboard shortcuts (including Space-to-pan, zoom shortcuts, and coalesced Undo for arrow nudges)
   useEffect(() => {
-    function onKey(e: KeyboardEvent) {
+    function onKeyDown(e: KeyboardEvent) {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (e.code === "Space" && !e.repeat) {
+        e.preventDefault();
+        spaceDownRef.current = true;
+        if (!panRef.current) setPanMode("ready");
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && (e.key === "=" || e.key === "+")) {
+        e.preventDefault();
+        applyZoom(zoomRef.current * 1.15);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key === "-") {
+        e.preventDefault();
+        applyZoom(zoomRef.current / 1.15);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key === "0") {
+        e.preventDefault();
+        fitZoom();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key === "1") {
+        e.preventDefault();
+        applyZoom(1);
+        return;
+      }
       if (e.key === "Escape") {
         setSelectedId(null);
         setEditingTextId(null);
@@ -1580,25 +1912,57 @@ export function ProEditor({
         e.preventDefault();
         if (e.shiftKey) redo();
         else undo();
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d" && selectedId) {
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d" && selectedIdRef.current) {
         e.preventDefault();
-        duplicateNode(selectedId);
-      } else if ((e.key === "Delete" || e.key === "Backspace") && selectedId) {
+        duplicateNode(selectedIdRef.current);
+      } else if ((e.key === "Delete" || e.key === "Backspace") && selectedIdRef.current) {
         e.preventDefault();
-        deleteNode(selectedId);
-      } else if (selectedId && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) {
+        deleteNode(selectedIdRef.current);
+      } else if (selectedIdRef.current && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) {
         e.preventDefault();
+        const curSel = selectedIdRef.current;
+        if (!nudgeSnapshotRef.current) {
+          nudgeSnapshotRef.current = sceneRef.current;
+        }
         const step = e.shiftKey ? 10 : 1;
         const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
         const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
         setScene((prev) => ({
           ...prev,
-          nodes: prev.nodes.map((n) => (n.id === selectedId && !n.locked ? ({ ...n, x: n.x + dx, y: n.y + dy } as SceneNode) : n)),
+          nodes: prev.nodes.map((n) => (n.id === curSel && !n.locked ? ({ ...n, x: n.x + dx, y: n.y + dy } as SceneNode) : n)),
         }));
+        if (nudgeTimerRef.current !== null) window.clearTimeout(nudgeTimerRef.current);
+        nudgeTimerRef.current = window.setTimeout(() => {
+          if (nudgeSnapshotRef.current) {
+            const snap = nudgeSnapshotRef.current;
+            setHistory((h) => [...h.slice(-24), snap]);
+            setFuture([]);
+            nudgeSnapshotRef.current = null;
+          }
+          nudgeTimerRef.current = null;
+        }, 420);
       }
     }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    function onKeyUp(e: KeyboardEvent) {
+      if (e.code === "Space") {
+        spaceDownRef.current = false;
+        if (!panRef.current) setPanMode("idle");
+      }
+    }
+    function onBlur() {
+      spaceDownRef.current = false;
+      panRef.current = null;
+      setPanMode("idle");
+      delete document.body.dataset["studioDrag"];
+    }
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
+    };
   });
 
   async function loadUser(e?: React.FormEvent) {
@@ -1774,17 +2138,18 @@ export function ProEditor({
         .includes(searchQuery.trim().toLowerCase()),
   );
 
+  const invZoom = Math.min(2.6, Math.max(0.65, 1 / Math.max(0.15, zoom)));
   const handles: ResizeHandle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
   const handlePos = (hnd: ResizeHandle): React.CSSProperties => {
     const m: Record<ResizeHandle, React.CSSProperties> = {
-      nw: { left: -5, top: -5, cursor: "nwse-resize" },
-      n: { left: "50%", top: -5, marginLeft: -5, cursor: "ns-resize" },
-      ne: { right: -5, top: -5, cursor: "nesw-resize" },
-      e: { right: -5, top: "50%", marginTop: -5, cursor: "ew-resize" },
-      se: { right: -5, bottom: -5, cursor: "nwse-resize" },
-      s: { left: "50%", bottom: -5, marginLeft: -5, cursor: "ns-resize" },
-      sw: { left: -5, bottom: -5, cursor: "nesw-resize" },
-      w: { left: -5, top: "50%", marginTop: -5, cursor: "ew-resize" },
+      nw: { left: -5, top: -5, cursor: "nwse-resize", transform: `scale(${invZoom})` },
+      n: { left: "50%", top: -5, marginLeft: -5, cursor: "ns-resize", transform: `scale(${invZoom})` },
+      ne: { right: -5, top: -5, cursor: "nesw-resize", transform: `scale(${invZoom})` },
+      e: { right: -5, top: "50%", marginTop: -5, cursor: "ew-resize", transform: `scale(${invZoom})` },
+      se: { right: -5, bottom: -5, cursor: "nwse-resize", transform: `scale(${invZoom})` },
+      s: { left: "50%", bottom: -5, marginLeft: -5, cursor: "ns-resize", transform: `scale(${invZoom})` },
+      sw: { left: -5, bottom: -5, cursor: "nesw-resize", transform: `scale(${invZoom})` },
+      w: { left: -5, top: "50%", marginTop: -5, cursor: "ew-resize", transform: `scale(${invZoom})` },
     };
     return m[hnd];
   };
@@ -2029,7 +2394,7 @@ export function ProEditor({
           {drawerOpen && (
           <div className="ed-drawer">
             <div className="flex items-center justify-between border-b border-border px-4 py-3">
-              <h2 className="font-display text-xl leading-none text-foreground">{leftTab === "templates" ? "Skin templates" : leftTab === "elements" ? "Add elements" : leftTab === "media" ? "Media & Games" : leftTab === "logos" ? "Tech logos" : leftTab === "links" ? "Custom links" : leftTab === "saved" ? "Favorite folder" : "Your layers"}</h2>
+              <h2 className="text-[15px] font-semibold tracking-tight leading-none text-foreground">{leftTab === "templates" ? "Templates" : leftTab === "elements" ? "Add elements" : leftTab === "media" ? "Media and games" : leftTab === "logos" ? "Logos" : leftTab === "links" ? "Links" : leftTab === "saved" ? "Saved" : "Layers"}</h2>
               <button onClick={() => setDrawerOpen(false)} aria-label="Close library" className="rounded-md p-1 text-muted-foreground hover:bg-muted"><X size={14}/></button>
             </div>
             {(leftTab === "elements" || leftTab === "logos" || leftTab === "links" || leftTab === "saved" || leftTab === "layers") && (
@@ -2130,7 +2495,7 @@ export function ProEditor({
                       {elementGroupSections.map((group) => (
                         <section key={group.id} className="space-y-2">
                           <div className="flex items-center justify-between border-b border-border/70 pb-1">
-                            <h3 className="text-[10.5px] font-bold uppercase tracking-wider text-foreground">
+                            <h3 className="text-[11.5px] font-semibold text-foreground">
                               {group.label}
                             </h3>
                             <span className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-[9.5px] text-muted-foreground">
@@ -2236,7 +2601,7 @@ export function ProEditor({
                   {(mediaFilter === "all" || mediaFilter === "upload") && (
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between border-b border-border/70 pb-1">
-                        <span className="text-[10.5px] font-bold uppercase tracking-wider text-foreground">Import Image</span>
+                        <span className="text-[11.5px] font-semibold text-foreground">Import Image</span>
                       </div>
                       <label className="flex cursor-pointer flex-col items-center gap-1 rounded-xl border border-dashed border-primary/55 bg-primary/[0.08] py-3.5 text-xs font-semibold text-primary hover:bg-primary/15 transition">
                         <ImagePlus className="h-5 w-5" />
@@ -2259,7 +2624,7 @@ export function ProEditor({
                   {(mediaFilter === "all" || mediaFilter === "gifs") && (
                     <div className="space-y-2">
                       <div className="flex items-center justify-between border-b border-border/70 pb-1">
-                        <span className="text-[10.5px] font-bold uppercase tracking-wider text-foreground">Animated GIFs</span>
+                        <span className="text-[11.5px] font-semibold text-foreground">Animated GIFs</span>
                         <span className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-[9.5px] text-muted-foreground">{ANIMATED_GIF_CATALOG.length}</span>
                       </div>
                       <div className="grid grid-cols-2 gap-2">
@@ -2340,7 +2705,7 @@ export function ProEditor({
                   {(mediaFilter === "all" || mediaFilter === "computers") && (
                     <div className="space-y-2">
                       <div className="flex items-center justify-between border-b border-border/70 pb-1">
-                        <span className="text-[10.5px] font-bold uppercase tracking-wider text-foreground">Code Computer SVGs</span>
+                        <span className="text-[11.5px] font-semibold text-foreground">Code Computer SVGs</span>
                         <span className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-[9.5px] text-muted-foreground">{COMPUTER_VARIANTS.length}</span>
                       </div>
                       <div className="grid grid-cols-2 gap-2">
@@ -2399,7 +2764,7 @@ export function ProEditor({
                   {(mediaFilter === "all" || mediaFilter === "scenes") && (
                     <div className="space-y-2">
                       <div className="flex items-center justify-between border-b border-border/70 pb-1">
-                        <span className="text-[10.5px] font-bold uppercase tracking-wider text-foreground">Contribution Scenes</span>
+                        <span className="text-[11.5px] font-semibold text-foreground">Contribution Scenes</span>
                         <span className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-[9.5px] text-muted-foreground">2</span>
                       </div>
                       <div className="grid grid-cols-2 gap-2">
@@ -2459,7 +2824,7 @@ export function ProEditor({
                   {(mediaFilter === "all" || mediaFilter === "games") && (
                     <div className="space-y-2">
                       <div className="flex items-center justify-between border-b border-border/70 pb-1">
-                        <span className="text-[10.5px] font-bold uppercase tracking-wider text-foreground">Contribution Games</span>
+                        <span className="text-[11.5px] font-semibold text-foreground">Contribution Games</span>
                         <span className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-[9.5px] text-muted-foreground">{CONTRIBUTION_GAMES.length}</span>
                       </div>
                       <div className="grid grid-cols-2 gap-2">
@@ -3290,7 +3655,7 @@ export function ProEditor({
                   ).map((section) => (
                     <div key={section.label} className="space-y-2">
                       <div className="flex items-center justify-between border-b border-border/70 pb-1">
-                        <h3 className="text-[10.5px] font-bold uppercase tracking-wider text-foreground">
+                        <h3 className="text-[11.5px] font-semibold text-foreground">
                           {section.label}
                         </h3>
                         <span className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-[9.5px] text-muted-foreground">
@@ -3450,7 +3815,7 @@ export function ProEditor({
                                   <span className={`truncate text-[11.5px] font-bold ${!n.visible ? "line-through" : ""}`}>
                                     {n.name}
                                   </span>
-                                  <span className="shrink-0 rounded bg-muted px-1.5 py-0.25 font-mono text-[8.5px] font-semibold uppercase tracking-wide text-muted-foreground">
+                                  <span className="shrink-0 rounded-[3px] bg-muted px-1.5 py-0.5 text-[9.5px] font-medium text-muted-foreground">
                                     {summary.badge}
                                   </span>
                                 </div>
@@ -3551,11 +3916,28 @@ export function ProEditor({
           <main
             ref={mainRef}
             className="ed-stage"
+            data-pan-mode={panMode}
+            onPointerDown={(e) => {
+              if ((e.button === 1 || spaceDownRef.current) && mainRef.current) {
+                e.preventDefault();
+                panRef.current = {
+                  pointerId: e.pointerId,
+                  startClientX: e.clientX,
+                  startClientY: e.clientY,
+                  origScrollLeft: mainRef.current.scrollLeft,
+                  origScrollTop: mainRef.current.scrollTop,
+                };
+                document.body.dataset["studioDrag"] = "pan";
+                setPanMode("panning");
+              }
+            }}
             onClick={() => {
+              if (spaceDownRef.current) return;
               setSelectedId(null);
               setEditingTextId(null);
             }}
-            onDragOver={(e) => e.preventDefault()}
+            onDragOver={handleCanvasDragOver}
+            onDragLeave={handleCanvasDragLeave}
             onDrop={handleCanvasDrop}
           >
             <div className="mx-auto flex justify-center pb-16">
@@ -3574,7 +3956,7 @@ export function ProEditor({
                     transform: `scale(${zoom})`,
                     transformOrigin: "top left",
                   }}
-                  className="relative shadow-lift"
+                  className={`relative shadow-lift ${dropGhost ? "ring-2 ring-primary" : ""}`}
                 >
                   {/* Live Compiled SVG rendered inline so all 25 Google Fonts load immediately */}
                   <div
@@ -3584,12 +3966,40 @@ export function ProEditor({
                     dangerouslySetInnerHTML={{ __html: inlinePreviewSvg }}
                   />
 
-                  {/* Snap Guides */}
-                  {guides.x !== null && (
-                    <div style={{ left: guides.x, top: 0, bottom: 0 }} className="pointer-events-none absolute z-40 w-[1.5px] bg-primary" />
-                  )}
-                  {guides.y !== null && (
-                    <div style={{ top: guides.y, left: 0, right: 0 }} className="pointer-events-none absolute z-40 h-[1.5px] bg-primary" />
+                  {/* Imperative 120fps Snap Guides (updated directly in rAF — zero React re-renders) */}
+                  <div
+                    ref={guideXRef}
+                    style={{ display: "none", top: 0, bottom: 0, width: Math.max(1, invZoom) }}
+                    className="pointer-events-none absolute z-40 bg-primary"
+                  />
+                  <div
+                    ref={guideYRef}
+                    style={{ display: "none", left: 0, right: 0, height: Math.max(1, invZoom) }}
+                    className="pointer-events-none absolute z-40 bg-primary"
+                  />
+
+                  {/* Live Move / Resize Readout HUD */}
+                  <div
+                    ref={liveHudRef}
+                    style={{ display: "none", transformOrigin: "top left" }}
+                    className="pointer-events-none absolute z-[80] whitespace-nowrap rounded-[3px] bg-ink px-1.5 py-0.5 font-mono text-[10px] font-medium text-ink-foreground shadow-sm"
+                  />
+
+                  {/* Exact Drop Target Crosshair while dragging from Sidebar */}
+                  {dropGhost && (
+                    <div
+                      style={{
+                        left: dropGhost.x,
+                        top: dropGhost.y,
+                        transform: `translate(-50%, -50%) scale(${invZoom})`,
+                      }}
+                      className="pointer-events-none absolute z-[75] flex flex-col items-center gap-1"
+                    >
+                      <span className="h-5 w-5 rounded-full border-2 border-primary bg-primary/15" />
+                      <span className="rounded-[3px] bg-primary px-1.5 py-0.5 font-mono text-[9.5px] font-medium text-primary-foreground whitespace-nowrap">
+                        Drop {dropGhost.x}, {dropGhost.y}
+                      </span>
+                    </div>
                   )}
 
                   {/* Interactive Element Hit-Boxes + Double-Click Inline Edit */}
@@ -3603,6 +4013,10 @@ export function ProEditor({
                     return (
                       <div
                         key={node.id}
+                        ref={(el) => {
+                          if (el) hitboxMapRef.current.set(node.id, el);
+                          else hitboxMapRef.current.delete(node.id);
+                        }}
                         style={{
                           left: node.x,
                           top: node.y,
@@ -3620,11 +4034,13 @@ export function ProEditor({
                         onPointerLeave={() => setHoveredId((prev) => (prev === node.id ? null : prev))}
                         onClick={(e) => {
                           e.stopPropagation();
+                          if (spaceDownRef.current) return;
                           setSelectedId(node.id);
                           setIsolatedNodeId(null);
                         }}
                         onDoubleClick={(e) => {
                           e.stopPropagation();
+                          if (spaceDownRef.current) return;
                           setSelectedId(node.id);
                           setIsolatedNodeId(node.id);
                           if (node.type === "text" && !node.locked) {
@@ -3632,6 +4048,7 @@ export function ProEditor({
                           }
                         }}
                         onPointerDown={(e) => {
+                          if (e.button === 1 || spaceDownRef.current) return;
                           e.stopPropagation();
                           if (isInlineEditing) return;
                           setSelectedId(node.id);
@@ -3641,22 +4058,44 @@ export function ProEditor({
                             ? scene.nodes.filter((n) => n.groupId === grp && !n.locked)
                             : [node];
                           const origPositions: Record<string, { x: number; y: number }> = {};
-                          for (const gn of groupNodes) origPositions[gn.id] = { x: gn.x, y: gn.y };
+                          const origNodes: Record<string, { x: number; y: number; width: number; height: number; rotation: number }> = {};
+                          for (const gn of groupNodes) {
+                            origPositions[gn.id] = { x: gn.x, y: gn.y };
+                            origNodes[gn.id] = {
+                              x: gn.x,
+                              y: gn.y,
+                              width: gn.width,
+                              height: gn.height,
+                              rotation: gn.rotation,
+                            };
+                          }
+                          e.currentTarget.setPointerCapture?.(e.pointerId);
                           interactionRef.current = {
                             kind: "move",
                             id: node.id,
                             moveIds: groupNodes.map((gn) => gn.id),
                             origPositions,
+                            origNodes,
                             startClientX: e.clientX,
                             startClientY: e.clientY,
+                            latestClientX: e.clientX,
+                            latestClientY: e.clientY,
+                            shiftKey: e.shiftKey,
+                            altKey: e.altKey,
                             origX: node.x,
                             origY: node.y,
                             origW: node.width,
                             origH: node.height,
+                            curX: node.x,
+                            curY: node.y,
+                            curW: node.width,
+                            curH: node.height,
+                            activated: false,
+                            rafId: null,
                             snapshot: scene,
                           };
                         }}
-                        className={`absolute select-none ${
+                        className={`ed-hitbox absolute select-none ${
                           node.locked ? "cursor-not-allowed" : isInlineEditing ? "cursor-text" : "cursor-move"
                         } ${
                           active
@@ -3669,18 +4108,20 @@ export function ProEditor({
                         {summary && !isInlineEditing && (
                           <div
                             style={{
-                              top: node.y < 24 ? 4 : -22,
+                              top: node.y < 26 * invZoom ? 4 * invZoom : -22 * invZoom,
                               left: 0,
-                              maxWidth: Math.max(140, Math.min(280, node.width + 60)),
+                              maxWidth: Math.max(150, Math.min(280, node.width + 60)),
+                              transform: `scale(${invZoom})`,
+                              transformOrigin: "top left",
                             }}
-                            className={`pointer-events-none absolute z-50 flex items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 font-mono text-[10px] leading-none shadow-md ${
+                            className={`pointer-events-none absolute z-50 flex items-center gap-1 whitespace-nowrap rounded-[3px] px-1.5 py-0.5 text-[10px] leading-none shadow-sm ${
                               active
                                 ? "bg-primary text-primary-foreground"
-                                : "border border-primary/50 bg-[#081214]/95 text-[#e6edf3]"
+                                : "border border-border bg-ink text-ink-foreground"
                             }`}
                           >
-                            <span className="font-bold uppercase tracking-wide">{summary.badge}</span>
-                            <span className="opacity-65">·</span>
+                            <span className="font-semibold">{summary.badge}</span>
+                            <span className="opacity-55">/</span>
                             <span className="truncate">{summary.preview}</span>
                           </div>
                         )}
@@ -3709,23 +4150,45 @@ export function ProEditor({
                               key={hnd}
                               style={handlePos(hnd)}
                               onPointerDown={(e) => {
+                                if (e.button === 1 || spaceDownRef.current) return;
                                 e.stopPropagation();
+                                e.currentTarget.setPointerCapture?.(e.pointerId);
+                                document.body.dataset["studioDrag"] = "resize";
                                 interactionRef.current = {
                                   kind: "resize",
                                   handle: hnd,
                                   id: node.id,
                                   moveIds: [node.id],
                                   origPositions: { [node.id]: { x: node.x, y: node.y } },
+                                  origNodes: {
+                                    [node.id]: {
+                                      x: node.x,
+                                      y: node.y,
+                                      width: node.width,
+                                      height: node.height,
+                                      rotation: node.rotation,
+                                    },
+                                  },
                                   startClientX: e.clientX,
                                   startClientY: e.clientY,
+                                  latestClientX: e.clientX,
+                                  latestClientY: e.clientY,
+                                  shiftKey: e.shiftKey,
+                                  altKey: e.altKey,
                                   origX: node.x,
                                   origY: node.y,
                                   origW: node.width,
                                   origH: node.height,
+                                  curX: node.x,
+                                  curY: node.y,
+                                  curW: node.width,
+                                  curH: node.height,
+                                  activated: true,
+                                  rafId: null,
                                   snapshot: scene,
                                 };
                               }}
-                              className="absolute h-2.5 w-2.5 rounded-full border-2 border-card bg-primary shadow"
+                              className="ed-handle absolute h-2.5 w-2.5 rounded-[2px] border-[1.5px] border-card bg-primary shadow-sm"
                             />
                           ))
                         )}
@@ -3747,12 +4210,12 @@ export function ProEditor({
             </div>
             <span className="ed-sep" />
             <div className="ed-dock-group">
-              <button aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(0.1, Math.round((z - 0.1) * 100) / 100))} className="ed-icon"><Minus className="h-3.5 w-3.5" /></button>
-              <span className="w-10 text-center font-mono text-foreground">{Math.round(zoom * 100)}%</span>
-              <button aria-label="Zoom in" onClick={() => setZoom((z) => Math.min(1.4, Math.round((z + 0.1) * 100) / 100))} className="ed-icon"><Plus className="h-3.5 w-3.5" /></button>
-              <button onClick={fitZoom} className="ed-chip"><Maximize2 className="h-3 w-3" /> Fit</button>
+              <button aria-label="Zoom out" title="Zoom out (Ctrl+-)" onClick={() => applyZoom(zoomRef.current / 1.15)} className="ed-icon"><Minus className="h-3.5 w-3.5" /></button>
+              <button type="button" title="Reset zoom to 100% (Ctrl+1)" onClick={() => applyZoom(1)} className="w-11 rounded-[4px] py-0.5 text-center font-mono text-foreground hover:bg-muted cursor-pointer">{Math.round(zoom * 100)}%</button>
+              <button aria-label="Zoom in" title="Zoom in (Ctrl++)" onClick={() => applyZoom(zoomRef.current * 1.15)} className="ed-icon"><Plus className="h-3.5 w-3.5" /></button>
+              <button onClick={fitZoom} title="Fit canvas (Ctrl+0)" className="ed-chip"><Maximize2 className="h-3 w-3" /> Fit</button>
             </div>
-            <span className="hidden whitespace-nowrap pr-2 font-mono text-[11px] min-[1400px]:inline">{scene.nodes.length} layers · {scene.canvas.width}×{scene.canvas.height}</span>
+            <span className="hidden whitespace-nowrap pr-1 text-[11px] text-muted-foreground min-[1400px]:inline">Hold Space to pan · Shift locks axis/ratio · Alt skips snap / centers scale</span>
           </div>
         </div>
 

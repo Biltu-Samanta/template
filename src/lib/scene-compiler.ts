@@ -546,7 +546,7 @@ function renderNodeBody(
   if (anim.css) cssList.push(anim.css);
 
   const transform = `translate(${node.x.toFixed(1)}, ${node.y.toFixed(1)})${node.rotation ? ` rotate(${node.rotation} ${w / 2} ${h / 2})` : ""}`;
-  return `<g transform="${transform}" opacity="${node.opacity.toFixed(2)}" ${glowFilter}>` +
+  return `<g data-gitskin-node="${esc(node.id)}" transform="${transform}" opacity="${node.opacity.toFixed(2)}" ${glowFilter}>` +
     (anim.styleAttr ? `<g style="${anim.styleAttr}">${content}</g>` : content) +
     `</g>`;
 }

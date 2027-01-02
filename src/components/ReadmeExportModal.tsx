@@ -88,20 +88,20 @@ export function ReadmeExportModal({
         <div className="flex items-start justify-between gap-4 px-6 pt-5">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <p className="eyebrow">Export</p>
+              <p className="label-plain">Export</p>
               {syncStatus === "syncing" && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                <span className="inline-flex items-center gap-1 rounded-[3px] border border-border bg-muted px-2 py-0.5 text-[10.5px] font-medium text-muted-foreground">
                   <Loader2 className="h-3 w-3 animate-spin" /> Syncing edits…
                 </span>
               )}
               {syncStatus === "synced" && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold text-primary">
+                <span className="inline-flex items-center gap-1 rounded-[3px] border border-accent bg-accent px-2 py-0.5 text-[10.5px] font-medium text-accent-foreground">
                   <CheckCircle2 className="h-3 w-3" /> Latest edits saved
                 </span>
               )}
               {syncStatus === "error" && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-destructive/15 px-2 py-0.5 text-[10px] font-semibold text-destructive">
-                  <AlertTriangle className="h-3 w-3" /> Server sync failed — use Repo SVG
+                <span className="inline-flex items-center gap-1 rounded-[3px] border border-destructive/30 bg-destructive/10 px-2 py-0.5 text-[10.5px] font-medium text-destructive">
+                  <AlertTriangle className="h-3 w-3" /> Sync failed, use Repo SVG
                 </span>
               )}
             </div>

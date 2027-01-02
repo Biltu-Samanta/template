@@ -1,15 +1,16 @@
 import Link from "@/components/StudioLink";
-import { ArrowUpRight, Wand2 } from "lucide-react";
 import type { SkinRecord } from "@/types/skin";
 
 export function SkinPreviewCard({
   skin,
   username,
   mode,
+  lead = false,
 }: {
   skin: SkinRecord;
   username: string;
   mode: "dark" | "light";
+  lead?: boolean;
 }) {
   const isFree = skin.priceCents === 0;
   const priceLabel = isFree ? "Free" : `$${(skin.priceCents / 100).toFixed(2)}`;
@@ -17,43 +18,104 @@ export function SkinPreviewCard({
   const previewSrc = `/api/render?slug=${encodeURIComponent(skin.slug)}&username=${user}&block=${skin.scene ? "scene" : "blk-hero"}&mode=${mode}`;
   const detailHref = `/skins/${encodeURIComponent(skin.slug)}?username=${user}`;
 
+  if (lead) {
+    return (
+      <article className="grid gap-6 border-b border-border pb-10 lg:col-span-3 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] lg:items-center lg:gap-10">
+        <Link
+          href={detailHref}
+          className={`block overflow-hidden rounded-[4px] border border-border p-3 transition-colors hover:border-foreground ${
+            mode === "dark" ? "skin-stage-dark" : "skin-stage"
+          }`}
+        >
+          <img
+            src={previewSrc}
+            alt={`${skin.name} preview for ${username}`}
+            fetchPriority="high"
+            className="aspect-[16/10] w-full rounded-[2px] object-cover object-top"
+          />
+        </Link>
+
+        <div className="space-y-4">
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <span className="meta-chip meta-chip-active">Spotlight</span>
+            <span>{skin.category}</span>
+            <span className="ml-auto font-mono text-foreground">{priceLabel}</span>
+          </div>
+
+          <h3 className="text-3xl font-semibold leading-tight tracking-tight text-foreground sm:text-4xl">
+            <Link href={detailHref} className="hover:text-primary transition-colors">
+              {skin.name}
+            </Link>
+          </h3>
+
+          <p className="max-w-[54ch] text-[15px] leading-relaxed text-muted-foreground">
+            {skin.tagline}
+          </p>
+
+          <p className="text-xs text-muted-foreground">
+            Designed by {skin.authorName}
+          </p>
+
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <Link href={detailHref} className="btn btn-ink">
+              {isFree ? "Preview and export" : `Preview (${priceLabel})`}
+            </Link>
+            <Link
+              href={`/builder?skin=${encodeURIComponent(skin.slug)}&username=${user}`}
+              className="text-sm font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-primary hover:text-primary"
+            >
+              Edit in Studio
+            </Link>
+          </div>
+        </div>
+      </article>
+    );
+  }
+
   return (
-    <article className="group flex flex-col">
+    <article className="flex flex-col border-b border-border pb-6">
       <Link
         href={detailHref}
-        className={`relative block overflow-hidden rounded-xl border border-border p-2 transition-colors group-hover:border-foreground ${mode === "dark" ? "skin-stage-dark" : "skin-stage"}`}
+        className={`block overflow-hidden rounded-[4px] border border-border p-2 transition-colors hover:border-foreground ${
+          mode === "dark" ? "skin-stage-dark" : "skin-stage"
+        }`}
       >
         <img
           src={previewSrc}
-          alt={`${skin.name} live preview for ${username}`}
+          alt={`${skin.name} preview for ${username}`}
           loading="lazy"
-          className="aspect-[16/10] w-full rounded-lg object-cover object-top transition-transform duration-500 group-hover:scale-[1.02]"
+          className="aspect-[16/10] w-full rounded-[2px] object-cover object-top"
         />
-        {skin.featured && <span className="tag tag-accent absolute left-4 top-4">Featured</span>}
       </Link>
 
-      <div className="mt-4 grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3">
-        <h3 className="truncate font-display text-2xl leading-tight">{skin.name}</h3>
-        <span className={`font-mono text-sm ${isFree ? "text-muted-foreground" : "font-medium text-primary"}`}>{priceLabel}</span>
-      </div>
-      <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-muted-foreground">{skin.tagline}</p>
-
-      <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-        <span className="tag">{skin.category}</span>
-        <span>by {skin.authorName}</span>
-        <span aria-hidden="true">·</span>
-        <span>{skin.salesCount} uses</span>
+      <div className="mt-3.5 flex items-baseline justify-between gap-3">
+        <h3 className="truncate text-[17px] font-semibold tracking-tight text-foreground">
+          <Link href={detailHref} className="hover:text-primary transition-colors">
+            {skin.name}
+          </Link>
+        </h3>
+        <span className={`shrink-0 font-mono text-xs ${isFree ? "text-muted-foreground" : "font-medium text-primary"}`}>
+          {priceLabel}
+        </span>
       </div>
 
-      <div className="mt-4 flex gap-2">
-        <Link href={detailHref} className="btn btn-ink btn-sm flex-1">
-          {isFree ? "Preview & export" : `Preview · ${priceLabel}`}
-          <ArrowUpRight className="h-4 w-4" />
-        </Link>
-        <Link href={`/builder?skin=${encodeURIComponent(skin.slug)}`} title="Edit this skin in the studio" className="btn btn-line btn-sm">
-          <Wand2 className="h-4 w-4" />
-          Remix
-        </Link>
+      <p className="mt-1 line-clamp-2 text-[13.5px] leading-relaxed text-muted-foreground">
+        {skin.tagline}
+      </p>
+
+      <div className="mt-auto flex items-center justify-between gap-3 pt-4 text-xs">
+        <span className="text-muted-foreground">{skin.category}</span>
+        <div className="flex items-center gap-4">
+          <Link
+            href={`/builder?skin=${encodeURIComponent(skin.slug)}&username=${user}`}
+            className="text-muted-foreground hover:text-foreground"
+          >
+            Remix
+          </Link>
+          <Link href={detailHref} className="font-medium text-primary hover:underline underline-offset-4">
+            Open
+          </Link>
+        </div>
       </div>
     </article>
   );

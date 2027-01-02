@@ -48,6 +48,7 @@ describe("Real-world inspired templates", () => {
       expect(scene.canvas.showScanlines).toBe(false);
       const svg = compileSceneSvg(scene, stats, { animate: false });
       expect(svg).toContain("Maya Lin");
+      expect(svg).toContain(`data-gitskin-node="${scene.nodes[0]!.id}"`);
       expect(svg).not.toMatch(/NaN|Infinity|\{\{displayName\}\}|\{\{handle\}\}/);
 
       layouts.add(

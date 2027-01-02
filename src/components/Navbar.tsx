@@ -5,9 +5,9 @@ export function Navbar() {
   return (
     <header className="site-nav">
       <div className="site-nav-inner">
-        <StudioLink href="/" className="flex shrink-0 items-center gap-2.5" title="GitSkin Studio home">
-          <BrandMark className="h-7 w-7" />
-          <span className="hidden font-display text-[22px] leading-none sm:inline">GitSkin</span>
+        <StudioLink href="/" className="flex shrink-0 items-center gap-2.5" title="GitSkin home">
+          <BrandMark className="h-6 w-6" />
+          <span className="hidden text-[15px] font-semibold tracking-tight text-foreground sm:inline">GitSkin</span>
         </StudioLink>
         <nav aria-label="Main" className="flex min-w-0 items-center sm:ml-4">
           <StudioLink href="/" className="nav-link">Marketplace</StudioLink>
