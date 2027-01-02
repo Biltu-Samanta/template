@@ -4,7 +4,7 @@ import Link from "@/components/StudioLink";
 import { ArrowLeft, CheckCircle2, Code2, Moon, Search, ShoppingBag, Sun, Wand2 } from "lucide-react";
 import type { GitHubProfileData, SkinRecord } from "@/types/skin";
 import { compileSceneSvg } from "@/lib/scene-compiler";
-import { compileSceneReadme } from "@/lib/social-links";
+import { compileSceneReadme, toSvgFileName } from "@/lib/social-links";
 import { compileFullSkinSvg, compileReadmeMarkdown } from "@/lib/svg-compiler";
 import { ReadmeExportModal } from "./ReadmeExportModal";
 
@@ -35,12 +35,23 @@ export function SkinDetailClient({
         : compileFullSkinSvg(skin, stats, mode),
     [skin, stats, mode]
   );
+  const isLocalOrigin = !origin || /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(origin);
+  const svgFileName = useMemo(() => toSvgFileName(skin.name), [skin.name]);
   const readmeCode = useMemo(
     () =>
       skin.scene
         ? compileSceneReadme(skin.scene, stats.username, origin, skin.name, skin.slug)
         : compileReadmeMarkdown(skin, stats.username, origin),
     [skin, stats.username, origin]
+  );
+  const staticReadmeCode = useMemo(
+    () =>
+      skin.scene
+        ? compileSceneReadme(skin.scene, stats.username, origin, skin.name, skin.slug, {
+            staticSvgFile: svgFileName,
+          })
+        : undefined,
+    [skin, stats.username, origin, svgFileName]
   );
 
   async function switchUser(e: React.FormEvent) {
@@ -184,6 +195,7 @@ export function SkinDetailClient({
         onClose={() => setExportOpen(false)}
         skinName={skin.name}
         readmeCode={readmeCode}
+        {...(staticReadmeCode ? { staticReadmeCode, svgFileName, isLocalOrigin } : {})}
         svgCode={fullSvg}
         jsonCode={JSON.stringify(skin, null, 2)}
       />

@@ -181,10 +181,14 @@
 /* ---------- Editor ---------- */
 .ed { display: flex; flex-direction: column; height: calc(100dvh - var(--nav-h)); min-height: 480px; overflow: hidden; background: var(--stage); color: var(--foreground); }
 .ed button { cursor: pointer; }
-.ed-bar { display: flex; align-items: center; gap: 10px 14px; padding: 8px 14px; background: var(--card); border-bottom: 1px solid var(--border); }
-.ed-bar-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 0; }
-.ed-bar-right { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex: 1 1 0; }
-.ed-name { min-width: 0; width: 210px; border: 1px solid transparent; border-radius: var(--radius); background: transparent; padding: 4px 8px; font-family: var(--font-display); font-size: 22px; line-height: 1.1; color: var(--foreground); outline: none; }
+.ed-bar { display: flex; align-items: center; gap: 8px 12px; padding: 8px 14px; background: var(--card); border-bottom: 1px solid var(--border); }
+.ed-bar-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 0 1 auto; }
+.ed-bar-right { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex: 1 1 auto; min-width: 0; }
+.ed-name { min-width: 0; width: 185px; border: 1px solid transparent; border-radius: var(--radius); background: transparent; padding: 4px 8px; font-family: var(--font-display); font-size: 21px; line-height: 1.1; color: var(--foreground); outline: none; }
+.ed-quick { display: inline-flex; align-items: center; gap: 2px; padding: 3px 6px; border-radius: 999px; background: var(--muted); border: 1px solid var(--border); flex-shrink: 0; overflow-x: auto; max-width: 100%; }
+.ed-quick .ed-icon { width: 28px; height: 28px; border-radius: 999px; }
+.ed-quick .ed-icon[aria-pressed="true"] { background: var(--ink); color: var(--ink-foreground); }
+.ed-quick .ed-sep { height: 14px; margin-inline: 2px; }
 .ed-name:hover { border-color: var(--border); }
 .ed-name:focus { border-color: var(--foreground); background: var(--background); }
 .ed-user { display: flex; align-items: center; gap: 4px; border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; background: var(--background); }
@@ -206,7 +210,7 @@
 
 .ed-body { position: relative; display: flex; flex: 1; min-height: 0; gap: 10px; padding: 10px; }
 .ed-panel { background: var(--card); border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); box-shadow: var(--shadow-lift); overflow: hidden; }
-.ed-left { display: flex; flex-direction: column; flex-shrink: 0; width: 312px; }
+.ed-left { display: flex; flex-direction: column; flex-shrink: 0; width: 344px; }
 .ed-left[data-open="false"] { width: 58px; align-self: flex-start; }
 .ed-tabs { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1px; padding: 4px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
 .ed-left[data-open="false"] .ed-tabs { grid-template-columns: 1fr; border-bottom: 0; }
@@ -268,14 +272,15 @@
 .ed-settings-heading { display: none; }
 .ed-right { display: flex; flex-direction: column; min-height: 0; }
 .ed-right > aside { flex: 1; min-height: 0; overflow-y: auto; }
-@media (min-width: 761px) and (max-width: 1400px) {
+@media (min-width: 761px) and (max-width: 1460px) {
   .ed-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
   .ed-bar-left { min-width: 0; }
+  .ed-quick { justify-self: end; }
   .ed-bar-right { grid-column: 1 / -1; justify-content: flex-end; flex-wrap: wrap; }
-  .ed-name { width: clamp(130px, 20vw, 210px); }
+  .ed-name { width: clamp(130px, 18vw, 195px); }
 }
 @media (min-width: 1101px) and (max-width: 1400px) {
-  .ed-left { width: 280px; }
+  .ed-left { width: 308px; }
   .ed-right { width: 270px; }
 }
 @media (max-width: 1100px) {
@@ -285,9 +290,9 @@
 }
 @media (max-width: 760px) {
   .ed { min-height: 360px; }
-  .ed-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .ed-bar { display: grid; grid-template-columns: minmax(0, 1fr); }
   .ed-bar-left { grid-column: 1 / -1; }
-  .ed-seg { grid-column: 1 / -1; justify-self: center; }
+  .ed-quick { grid-column: 1 / -1; justify-self: center; }
   .ed-bar-right { grid-column: 1 / -1; display: flex; gap: 3px; }
   .ed-bar-right .ed-chip { padding-inline: 9px; }
   .ed-icon, .ed-chip { min-height: 36px; }

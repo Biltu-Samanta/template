@@ -14,15 +14,25 @@ interface CityOptions {
   fontFamily?: string;
 }
 
+const ESC_RE = /[&<"'>]/;
 const escape = (value: string) =>
-  value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/"/g, '&quot;')
-    .replace(/>/g, '&gt;');
+  !ESC_RE.test(value)
+    ? value
+    : value
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/"/g, '&quot;')
+        .replace(/>/g, '&gt;');
 
-const polygon = (points: Point[]) =>
-  points.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(' ');
+const pt = (x: number, y: number) => `${x.toFixed(2)},${y.toFixed(2)}`;
+const polygon = (points: Point[]) => {
+  let out = '';
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i]!;
+    out += i === 0 ? `${p[0].toFixed(2)},${p[1].toFixed(2)}` : ` ${p[0].toFixed(2)},${p[1].toFixed(2)}`;
+  }
+  return out;
+};
 
 function hashStr(input: string): number {
   let h = 2166136261;
@@ -191,13 +201,22 @@ export function renderContributionCity(options: CityOptions): string {
       level === 0
         ? 1.5
         : 8 + (level / 4) * towerMax * 0.56 + intensity * towerMax * 0.44;
-    const foot = [
-      project(col - 0.36, row - 0.36),
-      project(col + 0.36, row - 0.36),
-      project(col + 0.36, row + 0.36),
-      project(col - 0.36, row + 0.36),
-    ];
-    const roof: Point[] = foot.map(([x, y]) => [x, y - bh]);
+    const f0 = project(col - 0.36, row - 0.36);
+    const f1 = project(col + 0.36, row - 0.36);
+    const f2 = project(col + 0.36, row + 0.36);
+    const f3 = project(col - 0.36, row + 0.36);
+    const r0x = f0[0], r0y = f0[1] - bh;
+    const r1x = f1[0], r1y = f1[1] - bh;
+    const r2x = f2[0], r2y = f2[1] - bh;
+    const r3x = f3[0], r3y = f3[1] - bh;
+    const sR0 = pt(r0x, r0y);
+    const sR1 = pt(r1x, r1y);
+    const sR2 = pt(r2x, r2y);
+    const sR3 = pt(r3x, r3y);
+    const sF1 = pt(f1[0], f1[1]);
+    const sF2 = pt(f2[0], f2[1]);
+    const sF3 = pt(f3[0], f3[1]);
+    const roofPoly = `${sR0} ${sR1} ${sR2} ${sR3}`;
     const color = level >= 4 ? tertiary : level === 3 ? secondary : primary;
     const seed = hashStr(day.date);
 
@@ -208,14 +227,16 @@ export function renderContributionCity(options: CityOptions): string {
 
     if (level === 0) {
       body.push(
-        `<polygon points="${polygon(roof)}" fill="${label}" opacity="0.11" stroke="${label}" stroke-opacity="0.16" stroke-width="0.4"/>`,
+        `<polygon points="${roofPoly}" fill="${label}" opacity="0.11" stroke="${label}" stroke-opacity="0.16" stroke-width="0.4"/>`,
       );
     } else {
       const glowFilter =
         level >= 4 ? ` filter="url(#${glowStrongId})"` : level >= 3 ? ` filter="url(#${glowSoftId})"` : '';
+      const shx = sx * 0.38;
+      const shy = sy * 0.52;
       // Cast ground shadow + glowing street reflection halo for active towers
       body.push(
-        `<polygon points="${polygon(foot.map(([x, y]) => [x + sx * 0.38, y + sy * 0.52]))}" fill="#020617" opacity="0.48"/>`,
+        `<polygon points="${pt(f0[0] + shx, f0[1] + shy)} ${pt(f1[0] + shx, f1[1] + shy)} ${pt(f2[0] + shx, f2[1] + shy)} ${pt(f3[0] + shx, f3[1] + shy)}" fill="#020617" opacity="0.48"/>`,
       );
       if (level >= 3) {
         const [gx, gy] = project(col, row, 0);
@@ -226,18 +247,21 @@ export function renderContributionCity(options: CityOptions): string {
 
       // Main tower facades (left brighter, right deeper architectural shadow)
       const [rcx, rcy] = project(col, row, bh);
-      const insetRoof: Point[] = roof.map(([rx, ry]) => [
-        rcx + (rx - rcx) * 0.64,
-        rcy + (ry - rcy) * 0.64,
-      ]);
+      const insetPoly =
+        `${pt(rcx + (r0x - rcx) * 0.64, rcy + (r0y - rcy) * 0.64)} ` +
+        `${pt(rcx + (r1x - rcx) * 0.64, rcy + (r1y - rcy) * 0.64)} ` +
+        `${pt(rcx + (r2x - rcx) * 0.64, rcy + (r2y - rcy) * 0.64)} ` +
+        `${pt(rcx + (r3x - rcx) * 0.64, rcy + (r3y - rcy) * 0.64)}`;
+      const rightFace = `${sR1} ${sR2} ${sF2} ${sF1}`;
+      const leftFace = `${sR3} ${sR2} ${sF2} ${sF3}`;
       body.push(
         `<g${glowFilter}>` +
-          `<polygon points="${polygon([roof[3]!, roof[2]!, foot[2]!, foot[3]!])}" fill="${color}" opacity="${(0.68 + intensity * 0.32).toFixed(2)}"/>` +
-          `<polygon points="${polygon([roof[1]!, roof[2]!, foot[2]!, foot[1]!])}" fill="${color}" opacity="${(0.56 + intensity * 0.28).toFixed(2)}"/>` +
-          `<polygon points="${polygon([roof[1]!, roof[2]!, foot[2]!, foot[1]!])}" fill="#020617" opacity="0.42"/>` +
-          `<polygon points="${polygon(roof)}" fill="${color}" stroke="#ffffff" stroke-opacity="${(0.18 + intensity * 0.42).toFixed(2)}" stroke-width="0.5"/>` +
-          `<polygon points="${polygon(insetRoof)}" fill="${base}" opacity="0.45"/>` +
-          `<path d="M ${polygon([roof[3]!])} L ${polygon([roof[2]!])} L ${polygon([roof[1]!])}" fill="none" stroke="${level >= 3 ? '#fef9c3' : label}" stroke-opacity="${(0.32 + (level / 4) * 0.58).toFixed(2)}" stroke-width="${level >= 4 ? '1.1' : '0.65'}"/>` +
+          `<polygon points="${leftFace}" fill="${color}" opacity="${(0.68 + intensity * 0.32).toFixed(2)}"/>` +
+          `<polygon points="${rightFace}" fill="${color}" opacity="${(0.56 + intensity * 0.28).toFixed(2)}"/>` +
+          `<polygon points="${rightFace}" fill="#020617" opacity="0.42"/>` +
+          `<polygon points="${roofPoly}" fill="${color}" stroke="#ffffff" stroke-opacity="${(0.18 + intensity * 0.42).toFixed(2)}" stroke-width="0.5"/>` +
+          `<polygon points="${insetPoly}" fill="${base}" opacity="0.45"/>` +
+          `<path d="M ${sR3} L ${sR2} L ${sR1}" fill="none" stroke="${level >= 3 ? '#fef9c3' : label}" stroke-opacity="${(0.32 + (level / 4) * 0.58).toFixed(2)}" stroke-width="${level >= 4 ? '1.1' : '0.65'}"/>` +
         `</g>`,
       );
 
@@ -245,20 +269,25 @@ export function renderContributionCity(options: CityOptions): string {
       const winColor = level >= 4 ? '#fef9c3' : level === 3 ? '#e0f2fe' : label;
       const winOp = (0.28 + (level / 4) * 0.42 + intensity * 0.28).toFixed(2);
       const stepFloor = level >= 4 ? 4.8 : level >= 3 ? 5.6 : 6.6;
-      const [lx, ly] = foot[3]!;
-      const [fx, fy] = foot[2]!;
-      const [rx, ry] = foot[1]!;
+      const [lx, ly] = f3;
+      const [fx, fy] = f2;
+      const [rx, ry] = f1;
       const dashLen = (1.3 + (seed % 3) * 0.4).toFixed(1);
       const gapLen = (level >= 4 ? 1.5 : level >= 3 ? 2.0 : 2.8).toFixed(1);
-      let dWins = '';
+      const wxL = (lx + sx * 0.1).toFixed(1);
+      const wxF1 = (fx - sx * 0.1).toFixed(1);
+      const wxF2 = (fx + sx * 0.1).toFixed(1);
+      const wxR = (rx - sx * 0.1).toFixed(1);
+      const winParts: string[] = [];
       for (let floor = 5; floor < bh - 3; floor += stepFloor) {
-        dWins +=
-          `M ${(lx + sx * 0.1).toFixed(1)},${(ly - floor).toFixed(1)} L ${(fx - sx * 0.1).toFixed(1)},${(fy - floor).toFixed(1)} ` +
-          `M ${(fx + sx * 0.1).toFixed(1)},${(fy - floor).toFixed(1)} L ${(rx - sx * 0.1).toFixed(1)},${(ry - floor).toFixed(1)} `;
+        const yL = (ly - floor).toFixed(1);
+        const yF = (fy - floor).toFixed(1);
+        const yR = (ry - floor).toFixed(1);
+        winParts.push(`M ${wxL},${yL} L ${wxF1},${yF} M ${wxF2},${yF} L ${wxR},${yR} `);
       }
-      if (dWins) {
+      if (winParts.length > 0) {
         body.push(
-          `<path d="${dWins}" stroke="${winColor}" stroke-opacity="${winOp}" stroke-width="${level >= 4 ? '1.45' : level >= 3 ? '1.25' : '1'}" stroke-dasharray="${dashLen} ${gapLen}"/>`,
+          `<path d="${winParts.join('')}" stroke="${winColor}" stroke-opacity="${winOp}" stroke-width="${level >= 4 ? '1.45' : level >= 3 ? '1.25' : '1'}" stroke-dasharray="${dashLen} ${gapLen}"/>`,
         );
       }
 

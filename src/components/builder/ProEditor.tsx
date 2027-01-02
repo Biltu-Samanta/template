@@ -4,12 +4,16 @@ import { studioFetch } from "@/lib/api-fetch";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "@/components/StudioLink";
 import {
+  AlignHorizontalJustifyCenter,
   ArrowDown,
+  ArrowDownToLine,
   ArrowUp,
+  ArrowUpToLine,
   BarChart3,
   CheckCircle2,
   Circle,
   Code2,
+  Copy,
   Download,
   ExternalLink,
   Eye,
@@ -23,6 +27,7 @@ import {
   Image as ImageIcon,
   ImagePlus,
   Layers,
+  LayoutGrid,
   LayoutTemplate,
   Link2,
   Lock,
@@ -30,6 +35,7 @@ import {
   Minus,
   Monitor,
   MonitorPlay,
+  Palette,
   PanelLeftClose,
   PanelLeftOpen,
   Pause,
@@ -86,6 +92,7 @@ import {
   getLinkPlatform,
   renderLinkIconMarkup,
   sanitizeLinkUrl,
+  toSvgFileName,
   type LinkCategory,
 } from "@/lib/social-links";
 import {
@@ -94,65 +101,105 @@ import {
   renderTechLogoSvg,
   type TechLogoCategory,
 } from "@/lib/tech-logos";
-import { ANIMATED_GIF_ASSETS, type AnimatedGifAsset } from "@/lib/gif-assets";
+import { ANIMATED_GIF_CATALOG, loadGifDataUri, type GifCatalogItem } from "@/lib/gif-catalog";
 import { fitImportedSize, importCustomImage, importCustomLogo } from "@/lib/image-import";
 import { compileSceneSvg } from "@/lib/scene-compiler";
 import { buildAtomicPreset } from "@/lib/scene-presets";
 import { ReadmeExportModal } from "@/components/ReadmeExportModal";
-import { withBlankCanvasText, withTemplateFont } from "./template-customization";
+import { validCanvasDimension, withBlankCanvasText, withTemplateFont } from "./template-customization";
 import { canvasFitZoom } from "./canvas-fit";
 import { ContextualToolbar } from "./ContextualToolbar";
-import { ProInspector } from "./ProInspector";
-import { LayerOrderControls } from "./LayerOrderControls";
+import { FontPicker } from "./FontPicker";
+import { GradientPicker, ProInspector } from "./ProInspector";
 import { reorderLayers, type LayerMove } from "./layer-order";
-import { SimpleStudioPanel, type ThemeShuffle } from "./SimpleStudioPanel";
+import { SIMPLE_THEMES, type ThemeShuffle } from "./SimpleStudioPanel";
+import { CANVAS_SIZES } from "./studio-tokens";
+import {
+  ElementMiniPreview,
+  LayerThumb,
+  describeNodeSummary,
+  type LayerFilterCategory,
+} from "./StudioElementPreview";
 
 type ResizeHandle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 
-const ELEMENT_ITEMS = [
-  { kind: "heading", icon: Type, title: "Heading", sub: "Big gradient title" },
-  { kind: "text", icon: Type, title: "Text", sub: "Live {{vars}} text" },
-  { kind: "typing", icon: Terminal, title: "Typing Text", sub: "Animated roles" },
-  { kind: "image", icon: ImageIcon, title: "Photo", sub: "Avatar or upload" },
-  { kind: "rect", icon: Square, title: "Card", sub: "Glass / gradient" },
-  { kind: "circle", icon: Circle, title: "Glow Orb", sub: "Floating circle" },
-  { kind: "pill", icon: Minus, title: "Pill", sub: "Button / badge" },
-  { kind: "link", icon: Link2, title: "Custom Link", sub: "Social & web link" },
-  { kind: "divider", icon: Minus, title: "PCB Line", sub: "10 line styles" },
-  { kind: "divider_bus", icon: Minus, title: "4-Lane Bus", sub: "Parallel PCB trace" },
-  { kind: "divider_ic", icon: Minus, title: "IC Bridge", sub: "Chip pins & LED" },
-  { kind: "divider_ecg", icon: Waves, title: "ECG Pulse", sub: "Heartbeat wave" },
-  { kind: "divider_hex", icon: Shapes, title: "Hex Link", sub: "Honeycomb nodes" },
-  { kind: "stat", icon: BarChart3, title: "Stat Card", sub: "7 KPI variants" },
-  { kind: "stat_gauge", icon: Circle, title: "KPI Gauge", sub: "Arc progress ring" },
-  { kind: "stat_spark", icon: BarChart3, title: "Sparkline", sub: "Commit trend wave" },
-  { kind: "stat_hud", icon: Terminal, title: "KPI HUD", sub: "Bracket readout" },
-  { kind: "stat_pill", icon: Minus, title: "KPI Ribbon", sub: "Split value pill" },
-  { kind: "lang_bar", icon: BarChart3, title: "Lang Bar", sub: "6 chart styles" },
-  { kind: "lang_donut", icon: Circle, title: "Lang Donut", sub: "Radial donut ring" },
-  { kind: "lang_list", icon: BarChart3, title: "Lang Bars", sub: "Ranked rows" },
-  { kind: "lang_cols", icon: BarChart3, title: "Lang Cols", sub: "Vertical columns" },
-  { kind: "lang_radar", icon: Sparkles, title: "Lang Radar", sub: "Hex spider chart" },
-  { kind: "repo", icon: FolderGit2, title: "Repo Card", sub: "6 card layouts" },
-  { kind: "repo_term", icon: Terminal, title: "Repo Term", sub: "Terminal window" },
-  { kind: "repo_bp", icon: Shapes, title: "Repo CAD", sub: "Blueprint grid" },
-  { kind: "repo_split", icon: FolderGit2, title: "Repo KPI", sub: "Split stat pane" },
-  { kind: "city", icon: Sparkles, title: "3D City", sub: "Voxel skyline" },
-  { kind: "pond", icon: Fish, title: "Koi Pond", sub: "Commits as fish" },
-  { kind: "computer", icon: MonitorPlay, title: "Code PC", sub: "Random code SVG" },
-  { kind: "snake", icon: Waves, title: "Snake", sub: "Commit sweep" },
-  { kind: "fighter_jet", icon: Gamepad2, title: "Fighter Jet", sub: "Laser commit game" },
-  { kind: "space_invaders", icon: Gamepad2, title: "Invaders", sub: "Alien wave game" },
-  { kind: "breakout", icon: Gamepad2, title: "Breakout", sub: "Brick bounce game" },
-  { kind: "pacman", icon: Gamepad2, title: "Pac-Man", sub: "Maze pellet game" },
-  { kind: "pong", icon: Gamepad2, title: "Pong", sub: "Retro rally game" },
-] as const;
+type ElementCategory = "text" | "shapes" | "pcb" | "stats" | "charts" | "repos" | "scenes" | "games";
+
+const ELEMENT_GROUPS: { id: ElementCategory; label: string; short: string }[] = [
+  { id: "text", label: "Text & Notes", short: "Text" },
+  { id: "shapes", label: "Shapes, Media & Links", short: "Shapes" },
+  { id: "pcb", label: "PCB & Dividers", short: "PCB" },
+  { id: "stats", label: "Stat & KPI Cards", short: "Stats" },
+  { id: "charts", label: "Language Charts", short: "Charts" },
+  { id: "repos", label: "Repository Cards", short: "Repos" },
+  { id: "scenes", label: "Scenes & Computers", short: "Scenes" },
+  { id: "games", label: "Contribution Games", short: "Games" },
+];
+
+const ELEMENT_ITEMS: {
+  kind: string;
+  category: ElementCategory;
+  icon: typeof Type;
+  title: string;
+  sub: string;
+}[] = [
+  { kind: "heading", category: "text", icon: Type, title: "Heading", sub: "Big gradient title" },
+  { kind: "text", category: "text", icon: Type, title: "Text Note", sub: "Live {{vars}} text" },
+  { kind: "typing", category: "text", icon: Terminal, title: "Typing Text", sub: "Animated roles" },
+  { kind: "image", category: "shapes", icon: ImageIcon, title: "Photo", sub: "Avatar or upload" },
+  { kind: "rect", category: "shapes", icon: Square, title: "Card", sub: "Glass / gradient" },
+  { kind: "circle", category: "shapes", icon: Circle, title: "Glow Orb", sub: "Floating circle" },
+  { kind: "pill", category: "shapes", icon: Minus, title: "Pill", sub: "Button / badge" },
+  { kind: "link", category: "shapes", icon: Link2, title: "Custom Link", sub: "Social & web link" },
+  { kind: "divider", category: "pcb", icon: Minus, title: "PCB Line", sub: "10 line styles" },
+  { kind: "divider_bus", category: "pcb", icon: Minus, title: "4-Lane Bus", sub: "Parallel PCB trace" },
+  { kind: "divider_ic", category: "pcb", icon: Minus, title: "IC Bridge", sub: "Chip pins & LED" },
+  { kind: "divider_ecg", category: "pcb", icon: Waves, title: "ECG Pulse", sub: "Heartbeat wave" },
+  { kind: "divider_hex", category: "pcb", icon: Shapes, title: "Hex Link", sub: "Honeycomb nodes" },
+  { kind: "stat", category: "stats", icon: BarChart3, title: "Stat Card", sub: "7 KPI variants" },
+  { kind: "stat_gauge", category: "stats", icon: Circle, title: "KPI Gauge", sub: "Arc progress ring" },
+  { kind: "stat_spark", category: "stats", icon: BarChart3, title: "Sparkline", sub: "Commit trend wave" },
+  { kind: "stat_hud", category: "stats", icon: Terminal, title: "KPI HUD", sub: "Bracket readout" },
+  { kind: "stat_pill", category: "stats", icon: Minus, title: "KPI Ribbon", sub: "Split value pill" },
+  { kind: "lang_bar", category: "charts", icon: BarChart3, title: "Lang Bar", sub: "6 chart styles" },
+  { kind: "lang_donut", category: "charts", icon: Circle, title: "Lang Donut", sub: "Radial donut ring" },
+  { kind: "lang_list", category: "charts", icon: BarChart3, title: "Lang Bars", sub: "Ranked rows" },
+  { kind: "lang_cols", category: "charts", icon: BarChart3, title: "Lang Cols", sub: "Vertical columns" },
+  { kind: "lang_radar", category: "charts", icon: Sparkles, title: "Lang Radar", sub: "Hex spider chart" },
+  { kind: "repo", category: "repos", icon: FolderGit2, title: "Repo Card", sub: "6 card layouts" },
+  { kind: "repo_term", category: "repos", icon: Terminal, title: "Repo Term", sub: "Terminal window" },
+  { kind: "repo_bp", category: "repos", icon: Shapes, title: "Repo CAD", sub: "Blueprint grid" },
+  { kind: "repo_split", category: "repos", icon: FolderGit2, title: "Repo KPI", sub: "Split stat pane" },
+  { kind: "city", category: "scenes", icon: Sparkles, title: "3D City", sub: "Voxel skyline" },
+  { kind: "pond", category: "scenes", icon: Fish, title: "Koi Pond", sub: "Commits as fish" },
+  { kind: "computer", category: "scenes", icon: MonitorPlay, title: "Code PC", sub: "Random code SVG" },
+  { kind: "snake", category: "games", icon: Waves, title: "Snake", sub: "Commit sweep" },
+  { kind: "fighter_jet", category: "games", icon: Gamepad2, title: "Fighter Jet", sub: "Laser commit game" },
+  { kind: "space_invaders", category: "games", icon: Gamepad2, title: "Invaders", sub: "Alien wave game" },
+  { kind: "breakout", category: "games", icon: Gamepad2, title: "Breakout", sub: "Brick bounce game" },
+  { kind: "pacman", category: "games", icon: Gamepad2, title: "Pac-Man", sub: "Maze pellet game" },
+  { kind: "pong", category: "games", icon: Gamepad2, title: "Pong", sub: "Retro rally game" },
+];
+
+type LogoDisplayMode = "both" | "logo" | "text";
+
+function computeLogoBadgeWidth(
+  label: string,
+  displayMode: LogoDisplayMode,
+  fontSize = 11,
+  iconSize = 18,
+  gap = 8,
+): number {
+  if (displayMode === "logo") return Math.max(40, iconSize + 20);
+  if (displayMode === "text") return Math.max(74, Math.round(label.length * fontSize * 0.72 + 26));
+  return Math.max(98, Math.round(label.length * fontSize * 0.65 + iconSize + gap + 22));
+}
 
 function makeNode(
   kind: string,
   techId?: string,
   extra?: string,
-  logoPrefs?: { style: LogoStyle; motion: LogoMotion },
+  logoPrefs?: { style: LogoStyle; motion: LogoMotion; displayMode?: LogoDisplayMode },
   linkOpts?: {
     platform?: LinkPlatform;
     label?: string;
@@ -301,17 +348,18 @@ function makeNode(
   if (kind === "tech") {
     const logo = TECH_LOGOS.find((t) => t.id === techId) || TECH_LOGOS[0];
     if (!logo) throw new Error("No technology logos available");
-    const width = Math.max(98, Math.round(logo.label.length * 7 + 44));
+    const displayMode: LogoDisplayMode = logoPrefs?.displayMode ?? "both";
+    const width = computeLogoBadgeWidth(logo.label, displayMode, 11, 18, 8);
     return {
       ...common,
       name: logo.label,
       type: "tech_badge",
       width,
-      height: 34,
+      height: displayMode === "logo" ? 36 : 34,
       borderRadius: 9,
       techId: logo.id,
       label: logo.label,
-      displayMode: "both",
+      displayMode,
       logoStyle: logoPrefs?.style ?? "brand",
       logoMotion: logoPrefs?.motion ?? "static",
       customIconDataUri: null,
@@ -588,7 +636,7 @@ export function ProEditor({
     if (initialSkin.scene) return initialSkin.scene;
     if (initialSkin.slug.includes("aurora")) return buildAtomicPreset("aurora-studio");
     if (initialSkin.slug.includes("pcb")) return buildAtomicPreset("pcb-hardware");
-    return buildAtomicPreset("cyber-console");
+    return buildAtomicPreset("dieter-braun");
   }, [initialSkin]);
 
   const [skinId, setSkinId] = useState<string | undefined>(isNew ? undefined : initialSkin.id);
@@ -605,9 +653,15 @@ export function ProEditor({
   const [isolatedNodeId, setIsolatedNodeId] = useState<string | null>(null);
   const [editingTextId, setEditingTextId] = useState<string | null>(null);
   const [leftTab, setLeftTab] = useState<"elements" | "media" | "logos" | "links" | "saved" | "templates" | "layers">("templates");
+  const [addCategory, setAddCategory] = useState<"All" | ElementCategory>("All");
+  const [mediaFilter, setMediaFilter] = useState<"all" | "upload" | "gifs" | "computers" | "scenes" | "games">("all");
+  const [layerFilter, setLayerFilter] = useState<"all" | LayerFilterCategory | "hidden">("all");
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [logoCategory, setLogoCategory] = useState<"All" | TechLogoCategory>("All");
   const [logoStyleChoice, setLogoStyleChoice] = useState<LogoStyle>("brand");
   const [logoMotionChoice, setLogoMotionChoice] = useState<LogoMotion>("static");
+  const [logoDisplayModeChoice, setLogoDisplayModeChoice] = useState<LogoDisplayMode>("both");
+  const [canvasSettingsOpen, setCanvasSettingsOpen] = useState(false);
   const [linkCategory, setLinkCategory] = useState<"All" | LinkCategory>("All");
   const [linkPlatformDraft, setLinkPlatformDraft] = useState<LinkPlatform>("portfolio");
   const [linkLabelDraft, setLinkLabelDraft] = useState("");
@@ -629,7 +683,6 @@ export function ProEditor({
   useEffect(() => {
     if (window.matchMedia("(max-width: 760px)").matches) setDrawerOpen(false);
   }, []);
-  const [editorMode, setEditorMode] = useState<"simple" | "pro">("simple");
   const [searchQuery, setSearchQuery] = useState("");
   const [inspectorTab, setInspectorTab] = useState<"design" | "animate" | "position">("design");
   const [ghPreviewOpen, setGhPreviewOpen] = useState(false);
@@ -827,8 +880,8 @@ export function ProEditor({
 
   function placeFavoriteItem(item: FavoriteItem, dropCoords?: { x: number; y: number }) {
     if (item.kind === "gif" && item.payload.gifId) {
-      const asset = ANIMATED_GIF_ASSETS.find((g) => g.id === item.payload.gifId);
-      if (asset) placeGifAsset(asset, dropCoords);
+      const asset = ANIMATED_GIF_CATALOG.find((g) => g.id === item.payload.gifId);
+      if (asset) void placeGifAsset(asset, dropCoords);
       return;
     }
     if (item.kind === "logo" && item.payload.techId) {
@@ -896,14 +949,45 @@ export function ProEditor({
   const [draftReady, setDraftReady] = useState(false);
   const draftKey = isNew ? "new" : initialSkin.slug;
   const localDraftKey = `gitskin-draft:${draftKey}`;
+  const [serverDraftId, setServerDraftId] = useState<string>(() =>
+    `${draftKey.toLowerCase().replace(/[^a-z0-9-]+/g, "-") || "draft"}-edit`,
+  );
+  const [exportDraftVersion, setExportDraftVersion] = useState<number>(0);
+  const [exportSyncStatus, setExportSyncStatus] = useState<"idle" | "syncing" | "synced" | "error">("idle");
+  const [isDirtyAfterPublish, setIsDirtyAfterPublish] = useState(true);
+  const lastPublishedRef = useRef<{ scene: string; name: string } | null>(null);
+
+  const syncDraftToServer = useCallback(
+    async (targetId: string, name: string, doc: SceneDocument): Promise<boolean> => {
+      try {
+        const res = await studioFetch(`/api/drafts/${encodeURIComponent(targetId)}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name, scene: doc }),
+        });
+        if (res.ok) {
+          setExportDraftVersion(Date.now());
+          return true;
+        }
+        return false;
+      } catch {
+        return false;
+      }
+    },
+    [],
+  );
+
   useEffect(() => {
     try {
       const raw = window.localStorage.getItem(localDraftKey);
       if (raw) {
-        const draft = JSON.parse(raw) as { name?: string; scene?: SceneDocument };
+        const draft = JSON.parse(raw) as { name?: string; scene?: SceneDocument; draftId?: string };
         if (draft?.scene?.version === 2) {
           setScene(draft.scene);
           if (draft.name) setSkinName(draft.name);
+        }
+        if (draft?.draftId) {
+          setServerDraftId(draft.draftId);
         }
       }
     } catch {
@@ -914,16 +998,28 @@ export function ProEditor({
   }, [localDraftKey]);
   useEffect(() => {
     if (!draftReady) return;
+    if (lastPublishedRef.current) {
+      const dirty =
+        lastPublishedRef.current.name !== skinName ||
+        lastPublishedRef.current.scene !== JSON.stringify(scene);
+      setIsDirtyAfterPublish(dirty);
+    }
     const id = window.setTimeout(() => {
       try {
-        window.localStorage.setItem(localDraftKey, JSON.stringify({ scene, name: skinName }));
+        window.localStorage.setItem(
+          localDraftKey,
+          JSON.stringify({ scene, name: skinName, draftId: serverDraftId }),
+        );
         setSavedAt("Saved locally");
       } catch {
         setSavedAt("Save failed");
       }
+      void syncDraftToServer(serverDraftId, skinName, scene).then((ok) => {
+        if (ok) setSavedAt("Synced");
+      });
     }, 600);
     return () => window.clearTimeout(id);
-  }, [scene, skinName, localDraftKey, draftReady]);
+  }, [scene, skinName, localDraftKey, draftReady, serverDraftId, syncDraftToServer]);
 
   function applySimpleTheme(th: ThemeShuffle) {
     commit({
@@ -991,16 +1087,6 @@ export function ProEditor({
     showToast("Aligned all elements cleanly to grid");
   }
 
-  function toggleTypeVisible(types: SceneNode["type"][]) {
-    const currentlyVisible = scene.nodes.some((n) => types.includes(n.type) && n.visible);
-    commit({
-      ...scene,
-      nodes: scene.nodes.map((n) =>
-        types.includes(n.type) ? ({ ...n, visible: !currentlyVisible } as SceneNode) : n
-      ),
-    });
-  }
-
   const selectedNode = useMemo(
     () => scene.nodes.find((n) => n.id === selectedId) ?? null,
     [scene.nodes, selectedId]
@@ -1032,7 +1118,11 @@ export function ProEditor({
   }
 
   function placeNode(kind: string, techId?: string, dropCoords?: { x: number; y: number }, extra?: string) {
-    const created = makeNode(kind, techId, extra, { style: logoStyleChoice, motion: logoMotionChoice });
+    const created = makeNode(kind, techId, extra, {
+      style: logoStyleChoice,
+      motion: logoMotionChoice,
+      displayMode: logoDisplayModeChoice,
+    });
     const node = scene.canvas.background.kind === "solid" && scene.canvas.background.color.toLowerCase() === "#ffffff"
       ? withBlankCanvasText(created) : created;
     if (dropCoords) {
@@ -1125,7 +1215,14 @@ export function ProEditor({
     setLinkLabelTouched(false);
   }
 
-  function placeGifAsset(asset: AnimatedGifAsset, dropCoords?: { x: number; y: number }) {
+  async function placeGifAsset(asset: GifCatalogItem, dropCoords?: { x: number; y: number }) {
+    let dataUri: string;
+    try {
+      dataUri = await loadGifDataUri(asset);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : `Could not load "${asset.title}" GIF.`);
+      return;
+    }
     const size = fitImportedSize(asset.width * 1.8, asset.height * 1.8, 320, 160);
     const id = `n-gif-${Math.random().toString(36).slice(2, 7)}`;
     const scrollY = mainRef.current ? Math.round(mainRef.current.scrollTop / zoom) : 0;
@@ -1152,7 +1249,7 @@ export function ProEditor({
       fill: solidFill("#0d1117"),
       animation: { ...DEFAULT_ANIM },
       sourceMode: "custom_data",
-      customDataUri: asset.dataUri,
+      customDataUri: dataUri,
       objectFit: "contain",
       altText: `${asset.title} GIF`,
       showReticles: false,
@@ -1220,7 +1317,7 @@ export function ProEditor({
     try {
       const res = await importCustomLogo(file);
       const label = res.name.slice(0, 18) || "Logo";
-      const width = Math.max(106, Math.round(label.length * 7 + 46));
+      const width = computeLogoBadgeWidth(label, logoDisplayModeChoice, 11, 20, 8);
       const height = 36;
       const scrollY = mainRef.current ? Math.round(mainRef.current.scrollTop / zoom) : 0;
       const x = dropCoords ? Math.max(0, Math.round(dropCoords.x - width / 2)) : Math.round((scene.canvas.width - width) / 2);
@@ -1247,7 +1344,7 @@ export function ProEditor({
         animation: { ...DEFAULT_ANIM },
         techId: "react",
         label,
-        displayMode: "both",
+        displayMode: logoDisplayModeChoice,
         logoStyle: logoStyleChoice,
         logoMotion: logoMotionChoice,
         customIconDataUri: res.dataUri,
@@ -1368,8 +1465,8 @@ export function ProEditor({
       return;
     }
     if (kind === "gif" && gifId) {
-      const asset = ANIMATED_GIF_ASSETS.find((g) => g.id === gifId);
-      if (asset) placeGifAsset(asset, { x, y });
+      const asset = ANIMATED_GIF_CATALOG.find((g) => g.id === gifId);
+      if (asset) void placeGifAsset(asset, { x, y });
       return;
     }
     if (kind === "link") {
@@ -1478,6 +1575,7 @@ export function ProEditor({
       if (e.key === "Escape") {
         setSelectedId(null);
         setEditingTextId(null);
+        setCanvasSettingsOpen(false);
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
         if (e.shiftKey) redo();
@@ -1536,15 +1634,42 @@ export function ProEditor({
 
   const [origin,setOrigin] = useState("");
   useEffect(()=>setOrigin(window.location.origin),[]);
+  const isLocalOrigin = !origin || /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(origin);
   const slugPreview = publishedSlug || skinName.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-") || "custom-skin";
+  const svgFileName = useMemo(() => toSvgFileName(skinName), [skinName]);
   const readmeCode = useMemo(
-    () => compileSceneReadme(scene, stats.username, origin, skinName, slugPreview),
-    [scene, stats.username, origin, skinName, slugPreview],
+    () =>
+      publishedSlug && !isDirtyAfterPublish
+        ? compileSceneReadme(
+            scene,
+            stats.username,
+            origin,
+            skinName,
+            publishedSlug,
+            exportDraftVersion ? { version: exportDraftVersion } : undefined,
+          )
+        : compileSceneReadme(scene, stats.username, origin, skinName, slugPreview, {
+            draftId: serverDraftId,
+            ...(exportDraftVersion ? { version: exportDraftVersion } : {}),
+          }),
+    [scene, stats.username, origin, skinName, slugPreview, publishedSlug, isDirtyAfterPublish, serverDraftId, exportDraftVersion],
+  );
+  const staticReadmeCode = useMemo(
+    () => compileSceneReadme(scene, stats.username, origin, skinName, slugPreview, { staticSvgFile: svgFileName }),
+    [scene, stats.username, origin, skinName, slugPreview, svgFileName],
   );
   const canvasLinkNodes = useMemo(
     () => scene.nodes.filter((n): n is LinkNode => n.type === "link"),
     [scene.nodes],
   );
+
+  async function openExportModal() {
+    setExportOpen(true);
+    setExportSyncStatus("syncing");
+    const ok = await syncDraftToServer(serverDraftId, skinName, scene);
+    setExportSyncStatus(ok ? "synced" : "error");
+    if (ok) setSavedAt("Synced");
+  }
 
   async function publish(status: "published" | "draft") {
     setPublishing(true);
@@ -1576,6 +1701,9 @@ export function ProEditor({
       }
       setSkinId(json.skin.id);
       setPublishedSlug(json.skin.slug);
+      lastPublishedRef.current = { name: skinName, scene: JSON.stringify(scene) };
+      setIsDirtyAfterPublish(false);
+      setExportDraftVersion(Date.now());
     } catch (err) {
       setPublishError(String(err));
     } finally {
@@ -1583,9 +1711,51 @@ export function ProEditor({
     }
   }
 
-  const filteredElements = ELEMENT_ITEMS.filter((it) =>
-    `${it.title} ${it.sub}`.toLowerCase().includes(searchQuery.trim().toLowerCase())
+  const filteredElements = ELEMENT_ITEMS.filter(
+    (it) =>
+      (addCategory === "All" || it.category === addCategory) &&
+      `${it.title} ${it.sub} ${it.category}`.toLowerCase().includes(searchQuery.trim().toLowerCase()),
   );
+  const elementGroupSections = useMemo(
+    () =>
+      ELEMENT_GROUPS.map((grp) => ({
+        ...grp,
+        items: filteredElements.filter((it) => it.category === grp.id),
+      })).filter((grp) => grp.items.length > 0),
+    [filteredElements],
+  );
+  const layerMetaList = useMemo(
+    () =>
+      [...scene.nodes].reverse().map((node) => ({
+        node,
+        summary: describeNodeSummary(node),
+      })),
+    [scene.nodes],
+  );
+  const layerStats = useMemo(() => {
+    let hidden = 0;
+    let locked = 0;
+    const byCat: Record<LayerFilterCategory, number> = { text: 0, media: 0, data: 0, scenes: 0 };
+    for (const item of layerMetaList) {
+      if (!item.node.visible) hidden += 1;
+      if (item.node.locked) locked += 1;
+      byCat[item.summary.category] += 1;
+    }
+    return {
+      total: layerMetaList.length,
+      visible: layerMetaList.length - hidden,
+      hidden,
+      locked,
+      byCat,
+    };
+  }, [layerMetaList]);
+  const filteredLayerMeta = layerMetaList.filter(({ node, summary }) => {
+    if (layerFilter === "hidden") return !node.visible;
+    if (layerFilter !== "all" && summary.category !== layerFilter) return false;
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return `${node.name} ${summary.badge} ${summary.preview}`.toLowerCase().includes(q);
+  });
   const filteredLogos = TECH_LOGOS.filter(
     (lg) =>
       (logoCategory === "All" || lg.category === logoCategory) &&
@@ -1648,12 +1818,155 @@ export function ProEditor({
           </form>
         </div>
 
-        <div className="ed-seg" role="group" aria-label="Editing mode">
-          {(["simple", "pro"] as const).map((m) => (
-            <button key={m} onClick={() => { setEditorMode(m); setInspectorOpen(true); if (window.matchMedia("(max-width: 760px)").matches) setDrawerOpen(false); }} aria-pressed={editorMode === m}>
-              {m === "simple" ? "Quick edit" : "Advanced"}
-            </button>
-          ))}
+        {/* Quick-access top toolbar (replaces Quick/Advanced toggle) */}
+        <div className="ed-quick" role="toolbar" aria-label="Quick actions">
+          <button
+            type="button"
+            aria-pressed={drawerOpen && leftTab === "layers"}
+            title="Layers panel"
+            aria-label="Open layers panel"
+            onClick={() => {
+              if (drawerOpen && leftTab === "layers") {
+                setDrawerOpen(false);
+              } else {
+                setLeftTab("layers");
+                setDrawerOpen(true);
+              }
+            }}
+            className="ed-icon"
+          >
+            <Layers className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            title="Canvas & Theme settings"
+            aria-label="Canvas & Theme settings"
+            aria-pressed={canvasSettingsOpen}
+            onClick={() => setCanvasSettingsOpen((o) => !o)}
+            className="ed-icon"
+          >
+            <Palette className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            title="Align all elements to grid"
+            aria-label="Align all elements to grid"
+            onClick={autoTidy}
+            className="ed-icon"
+          >
+            <LayoutGrid className="h-3.5 w-3.5" />
+          </button>
+          <span className="ed-sep" />
+          <button
+            type="button"
+            disabled={!selectedNode || scene.nodes.findIndex((n) => n.id === selectedNode.id) >= scene.nodes.length - 1}
+            title="Bring forward"
+            aria-label="Bring forward"
+            onClick={() => selectedNode && moveLayer(selectedNode.id, "up")}
+            className="ed-icon"
+          >
+            <ArrowUp className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            disabled={!selectedNode || scene.nodes.findIndex((n) => n.id === selectedNode.id) <= 0}
+            title="Send backward"
+            aria-label="Send backward"
+            onClick={() => selectedNode && moveLayer(selectedNode.id, "down")}
+            className="ed-icon"
+          >
+            <ArrowDown className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            disabled={!selectedNode || scene.nodes.findIndex((n) => n.id === selectedNode.id) >= scene.nodes.length - 1}
+            title="Bring to front"
+            aria-label="Bring to front"
+            onClick={() => selectedNode && moveLayer(selectedNode.id, "front")}
+            className="ed-icon"
+          >
+            <ArrowUpToLine className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            disabled={!selectedNode || scene.nodes.findIndex((n) => n.id === selectedNode.id) <= 0}
+            title="Send to back"
+            aria-label="Send to back"
+            onClick={() => selectedNode && moveLayer(selectedNode.id, "back")}
+            className="ed-icon"
+          >
+            <ArrowDownToLine className="h-3.5 w-3.5" />
+          </button>
+          <span className="ed-sep" />
+          <button
+            type="button"
+            disabled={!selectedNode || selectedNode.locked}
+            title="Center horizontally"
+            aria-label="Center horizontally"
+            onClick={() =>
+              selectedNode &&
+              updateNode({ x: Math.round((scene.canvas.width - selectedNode.width) / 2) })
+            }
+            className="ed-icon"
+          >
+            <AlignHorizontalJustifyCenter className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            disabled={!selectedNode}
+            title={selectedNode?.locked ? "Unlock selected" : "Lock selected"}
+            aria-label={selectedNode?.locked ? "Unlock selected" : "Lock selected"}
+            onClick={() =>
+              selectedNode &&
+              setScene((p) => ({
+                ...p,
+                nodes: p.nodes.map((x) =>
+                  x.id === selectedNode.id ? ({ ...x, locked: !x.locked } as SceneNode) : x,
+                ),
+              }))
+            }
+            className="ed-icon"
+          >
+            {selectedNode?.locked ? <Lock className="h-3.5 w-3.5 text-primary" /> : <Unlock className="h-3.5 w-3.5" />}
+          </button>
+          <button
+            type="button"
+            disabled={!selectedNode}
+            title={selectedNode && !selectedNode.visible ? "Show selected" : "Hide selected"}
+            aria-label={selectedNode && !selectedNode.visible ? "Show selected" : "Hide selected"}
+            onClick={() =>
+              selectedNode &&
+              setScene((p) => ({
+                ...p,
+                nodes: p.nodes.map((x) =>
+                  x.id === selectedNode.id ? ({ ...x, visible: !x.visible } as SceneNode) : x,
+                ),
+              }))
+            }
+            className="ed-icon"
+          >
+            {selectedNode && !selectedNode.visible ? <EyeOff className="h-3.5 w-3.5 text-primary" /> : <Eye className="h-3.5 w-3.5" />}
+          </button>
+          <button
+            type="button"
+            disabled={!selectedNode}
+            title="Duplicate selected (Ctrl+D)"
+            aria-label="Duplicate selected"
+            onClick={() => selectedId && duplicateNode(selectedId)}
+            className="ed-icon"
+          >
+            <Copy className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            disabled={!selectedNode}
+            title="Delete selected (Del)"
+            aria-label="Delete selected"
+            onClick={() => selectedId && deleteNode(selectedId)}
+            className="ed-icon hover:!text-destructive"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
         </div>
 
         <div className="ed-bar-right">
@@ -1672,10 +1985,10 @@ export function ProEditor({
             <span className="ed-label">{animatePreview ? "Live Motion" : "Paused"}</span>
           </button>
           <button onClick={() => { setInspectorOpen((open) => !open); if (window.matchMedia("(max-width: 760px)").matches) setDrawerOpen(false); }} aria-expanded={inspectorOpen} className="ed-chip ed-settings-toggle">
-            <SlidersHorizontal className="h-3.5 w-3.5" /> <span className="ed-label">{inspectorOpen ? "Close settings" : "Design settings"}</span>
+            <SlidersHorizontal className="h-3.5 w-3.5" /> <span className="ed-label">{inspectorOpen ? "Close properties" : "Properties"}</span>
           </button>
           <span className="ed-sep" />
-          <button onClick={() => setExportOpen(true)} className="ed-chip ed-chip-ink">
+          <button onClick={() => void openExportModal()} className="ed-chip ed-chip-ink">
             {draftReady && <span data-testid="editor-ready" aria-hidden="true" className="sr-only">Editor ready</span>}<Code2 className="h-3.5 w-3.5" /> <span className="ed-label">Export code</span>
           </button>
           <button
@@ -1719,25 +2032,45 @@ export function ProEditor({
               <h2 className="font-display text-xl leading-none text-foreground">{leftTab === "templates" ? "Skin templates" : leftTab === "elements" ? "Add elements" : leftTab === "media" ? "Media & Games" : leftTab === "logos" ? "Tech logos" : leftTab === "links" ? "Custom links" : leftTab === "saved" ? "Favorite folder" : "Your layers"}</h2>
               <button onClick={() => setDrawerOpen(false)} aria-label="Close library" className="rounded-md p-1 text-muted-foreground hover:bg-muted"><X size={14}/></button>
             </div>
-            {(leftTab === "elements" || leftTab === "logos" || leftTab === "links" || leftTab === "saved") && (
+            {(leftTab === "elements" || leftTab === "logos" || leftTab === "links" || leftTab === "saved" || leftTab === "layers") && (
               <div className="p-3 pb-2">
                 <div className="flex items-center gap-2 rounded-xl border border-border bg-card px-2.5 py-1.5">
                   <Search className="h-3.5 w-3.5 text-muted-foreground" />
                   <input
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder={leftTab === "logos" ? `Search ${TECH_LOGOS.length} real logos…` : leftTab === "links" ? `Search ${LINK_PLATFORMS.length} platforms…` : leftTab === "saved" ? "Search saved favorites…" : "Search elements…"}
+                    placeholder={
+                      leftTab === "logos"
+                        ? `Search ${TECH_LOGOS.length} real logos…`
+                        : leftTab === "links"
+                          ? `Search ${LINK_PLATFORMS.length} platforms…`
+                          : leftTab === "saved"
+                            ? "Search saved favorites…"
+                            : leftTab === "layers"
+                              ? "Search layers, notes, links…"
+                              : "Search elements…"
+                    }
                     className="w-full bg-transparent text-xs text-foreground outline-hidden placeholder:text-muted-foreground"
                   />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      aria-label="Clear search"
+                      onClick={() => setSearchQuery("")}
+                      className="text-muted-foreground hover:text-foreground cursor-pointer"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
                 </div>
               </div>
             )}
 
             <div className="flex-1 overflow-y-auto p-3 pt-1">
               {leftTab === "elements" && (
-                <div className="space-y-2">
-                  <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-primary/55 bg-primary/[0.08] py-2.5 text-xs font-semibold text-primary hover:bg-primary/15 transition">
-                    <ImagePlus className="h-4 w-4" />
+                <div className="space-y-3">
+                  <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-primary/55 bg-primary/[0.08] py-2 text-xs font-semibold text-primary hover:bg-primary/15 transition">
+                    <ImagePlus className="h-3.5 w-3.5" />
                     Import Custom Image / GIF
                     <input
                       type="file"
@@ -1750,265 +2083,436 @@ export function ProEditor({
                       }}
                     />
                   </label>
-                  <p className="text-[10px] text-muted-foreground">Click or drag onto canvas</p>
-                  <div className="grid grid-cols-2 gap-2">
-                    {filteredElements.map((item) => {
-                      const Ico = item.icon;
-                      const favId = `element:${item.kind}`;
-                      const starred = isFavorited(favId);
+
+                  {/* Category filter pills */}
+                  <div className="flex flex-wrap gap-1" role="group" aria-label="Element categories">
+                    <button
+                      type="button"
+                      aria-pressed={addCategory === "All"}
+                      onClick={() => setAddCategory("All")}
+                      className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold transition cursor-pointer ${
+                        addCategory === "All"
+                          ? "border-foreground bg-foreground text-background"
+                          : "border-border bg-card text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      All ({ELEMENT_ITEMS.length})
+                    </button>
+                    {ELEMENT_GROUPS.map((grp) => {
+                      const count = ELEMENT_ITEMS.filter((it) => it.category === grp.id).length;
+                      const activeCat = addCategory === grp.id;
                       return (
-                        <div key={item.kind} className="group relative">
-                          <button
-                            draggable
-                            onDragStart={(e) =>
-                              e.dataTransfer.setData(
-                                "application/gitskin-item",
-                                JSON.stringify({ kind: item.kind })
-                              )
-                            }
-                            onClick={() => placeNode(item.kind)}
-                            className="flex w-full flex-col items-start rounded-xl border border-border bg-card p-2.5 text-left transition hover:border-primary/50 hover:bg-primary/10 cursor-grab active:cursor-grabbing"
-                          >
-                            <div className="flex w-full items-center justify-between pr-4">
-                              <Ico className="h-4 w-4 text-primary" />
-                              <Plus className="h-3 w-3 text-muted-foreground" />
-                            </div>
-                            <span className="mt-2 text-xs font-semibold text-foreground">{item.title}</span>
-                            <span className="text-[10px] leading-tight text-muted-foreground">{item.sub}</span>
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={starred ? `Remove ${item.title} from favorites` : `Save ${item.title} to favorites`}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void toggleFavorite({
-                                id: favId,
-                                kind: "element",
-                                label: item.title,
-                                subtitle: item.sub,
-                                payload: { elementKind: item.kind },
-                              });
-                            }}
-                            className={`absolute right-1.5 top-1.5 rounded-md p-1 transition cursor-pointer ${
-                              starred
-                                ? "text-amber-400"
-                                : "text-muted-foreground/60 hover:text-amber-400"
-                            }`}
-                          >
-                            <Star className={`h-3 w-3 ${starred ? "fill-amber-400" : ""}`} />
-                          </button>
-                        </div>
+                        <button
+                          key={grp.id}
+                          type="button"
+                          aria-pressed={activeCat}
+                          onClick={() => setAddCategory(grp.id)}
+                          className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold transition cursor-pointer ${
+                            activeCat
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border bg-card text-muted-foreground hover:border-primary/50 hover:text-foreground"
+                          }`}
+                        >
+                          {grp.short} ({count})
+                        </button>
                       );
                     })}
                   </div>
+
+                  <p className="text-[10px] text-muted-foreground">Visual preview · click or drag onto canvas</p>
+
+                  {elementGroupSections.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-border p-4 text-center text-[11px] text-muted-foreground">
+                      No elements match &ldquo;{searchQuery}&rdquo;.
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      {elementGroupSections.map((group) => (
+                        <section key={group.id} className="space-y-2">
+                          <div className="flex items-center justify-between border-b border-border/70 pb-1">
+                            <h3 className="text-[10.5px] font-bold uppercase tracking-wider text-foreground">
+                              {group.label}
+                            </h3>
+                            <span className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-[9.5px] text-muted-foreground">
+                              {group.items.length}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            {group.items.map((item) => {
+                              const favId = `element:${item.kind}`;
+                              const starred = isFavorited(favId);
+                              return (
+                                <div key={item.kind} className="group relative">
+                                  <button
+                                    draggable
+                                    onDragStart={(e) =>
+                                      e.dataTransfer.setData(
+                                        "application/gitskin-item",
+                                        JSON.stringify({ kind: item.kind }),
+                                      )
+                                    }
+                                    onClick={() => placeNode(item.kind)}
+                                    className="flex w-full flex-col overflow-hidden rounded-xl border border-border bg-card text-left transition hover:border-primary/60 hover:bg-primary/[0.06] cursor-grab active:cursor-grabbing"
+                                  >
+                                    <ElementMiniPreview
+                                      kind={item.kind}
+                                      className="aspect-[16/9] w-full rounded-none border-b border-border/70"
+                                    />
+                                    <div className="flex w-full items-start justify-between gap-1 px-2 py-1.5">
+                                      <div className="min-w-0 flex-1">
+                                        <span className="block truncate text-[11px] font-bold leading-tight text-foreground">
+                                          {item.title}
+                                        </span>
+                                        <span className="block truncate text-[9.5px] leading-tight text-muted-foreground">
+                                          {item.sub}
+                                        </span>
+                                      </div>
+                                      <Plus className="mt-0.5 h-3 w-3 shrink-0 text-primary opacity-70 group-hover:opacity-100" />
+                                    </div>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    aria-label={starred ? `Remove ${item.title} from favorites` : `Save ${item.title} to favorites`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      void toggleFavorite({
+                                        id: favId,
+                                        kind: "element",
+                                        label: item.title,
+                                        subtitle: item.sub,
+                                        payload: { elementKind: item.kind },
+                                      });
+                                    }}
+                                    className={`absolute right-1.5 top-1.5 rounded-md bg-black/65 p-1 backdrop-blur-xs transition cursor-pointer ${
+                                      starred
+                                        ? "text-amber-400"
+                                        : "text-white/75 opacity-80 hover:text-amber-400 hover:opacity-100"
+                                    }`}
+                                  >
+                                    <Star className={`h-3 w-3 ${starred ? "fill-amber-400" : ""}`} />
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </section>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
 
               {leftTab === "media" && (
-                <div className="space-y-4 pt-2">
-                  <div className="space-y-1.5">
-                    <div className="text-[11px] font-semibold text-foreground">Import Image</div>
-                    <label className="flex cursor-pointer flex-col items-center gap-1 rounded-xl border border-dashed border-primary/55 bg-primary/[0.08] py-4 text-xs font-semibold text-primary hover:bg-primary/15 transition">
-                      <ImagePlus className="h-5 w-5" />
-                      Upload PNG, JPG, WebP, GIF, SVG
-                      <span className="text-[10px] font-normal text-muted-foreground">Or drag a file onto the canvas</span>
-                      <input
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
-                        className="hidden"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (file) void importImageFile(file);
-                          e.currentTarget.value = "";
-                        }}
-                      />
-                    </label>
+                <div className="space-y-3 pt-2">
+                  {/* Sub-category filter pills */}
+                  <div className="flex flex-wrap gap-1" role="group" aria-label="Media categories">
+                    {(
+                      [
+                        ["all", "All", ANIMATED_GIF_CATALOG.length + COMPUTER_VARIANTS.length + 2 + CONTRIBUTION_GAMES.length],
+                        ["upload", "Upload", null],
+                        ["gifs", "GIFs", ANIMATED_GIF_CATALOG.length],
+                        ["computers", "PCs", COMPUTER_VARIANTS.length],
+                        ["scenes", "Scenes", 2],
+                        ["games", "Games", CONTRIBUTION_GAMES.length],
+                      ] as const
+                    ).map(([id, label, count]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        aria-pressed={mediaFilter === id}
+                        onClick={() => setMediaFilter(id)}
+                        className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold transition cursor-pointer ${
+                          mediaFilter === id
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-border bg-card text-muted-foreground hover:border-primary/50 hover:text-foreground"
+                        }`}
+                      >
+                        {label}
+                        {count !== null ? ` (${count})` : ""}
+                      </button>
+                    ))}
                   </div>
 
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-semibold text-foreground">Animated GIFs</span>
-                      <span className="font-mono text-[10px] text-muted-foreground">{ANIMATED_GIF_ASSETS.length}</span>
+                  {(mediaFilter === "all" || mediaFilter === "upload") && (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between border-b border-border/70 pb-1">
+                        <span className="text-[10.5px] font-bold uppercase tracking-wider text-foreground">Import Image</span>
+                      </div>
+                      <label className="flex cursor-pointer flex-col items-center gap-1 rounded-xl border border-dashed border-primary/55 bg-primary/[0.08] py-3.5 text-xs font-semibold text-primary hover:bg-primary/15 transition">
+                        <ImagePlus className="h-5 w-5" />
+                        Upload PNG, JPG, WebP, GIF, SVG
+                        <span className="text-[10px] font-normal text-muted-foreground">Or drag a file onto the canvas</span>
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) void importImageFile(file);
+                            e.currentTarget.value = "";
+                          }}
+                        />
+                      </label>
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      {ANIMATED_GIF_ASSETS.map((gif) => (
-                        <div
-                          key={gif.id}
-                          draggable
-                          onDragStart={(e) =>
-                            e.dataTransfer.setData(
-                              "application/gitskin-item",
-                              JSON.stringify({ kind: "gif", gifId: gif.id }),
-                            )
-                          }
-                          className="group overflow-hidden rounded-xl border border-border bg-card transition hover:border-primary/60"
-                        >
-                          <button
-                            onClick={() => placeGifAsset(gif)}
-                            className="block w-full text-left cursor-pointer"
-                            title={`Add ${gif.title} GIF`}
+                  )}
+
+                  {(mediaFilter === "all" || mediaFilter === "gifs") && (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between border-b border-border/70 pb-1">
+                        <span className="text-[10.5px] font-bold uppercase tracking-wider text-foreground">Animated GIFs</span>
+                        <span className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-[9.5px] text-muted-foreground">{ANIMATED_GIF_CATALOG.length}</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        {ANIMATED_GIF_CATALOG.map((gif) => (
+                          <div
+                            key={gif.id}
+                            draggable
+                            onDragStart={(e) =>
+                              e.dataTransfer.setData(
+                                "application/gitskin-item",
+                                JSON.stringify({ kind: "gif", gifId: gif.id }),
+                              )
+                            }
+                            className="group overflow-hidden rounded-xl border border-border bg-card transition hover:border-primary/60"
                           >
-                            <img
-                              src={gif.publicUrl}
-                              alt={gif.title}
-                              style={{ imageRendering: "pixelated" }}
-                              className="aspect-[16/9] w-full bg-[#0d1117] object-contain"
-                            />
-                            <div className="px-2 pt-1.5 pb-1">
-                              <div className="truncate text-[11px] font-bold text-foreground">{gif.title}</div>
-                              <div className="truncate text-[9.5px] text-muted-foreground">{gif.subtitle}</div>
-                            </div>
-                          </button>
-                          <div className="flex items-center justify-between border-t border-border/60 px-2 py-1">
                             <button
                               onClick={() => placeGifAsset(gif)}
-                              className="text-[10px] font-semibold text-primary hover:underline cursor-pointer"
+                              className="block w-full text-left cursor-pointer"
+                              title={`Add ${gif.title} GIF`}
                             >
-                              + Add
+                              <img
+                                src={gif.publicUrl}
+                                alt={gif.title}
+                                loading="lazy"
+                                style={{ imageRendering: "pixelated" }}
+                                className="aspect-[16/9] w-full bg-[#0d1117] object-contain"
+                              />
+                              <div className="px-2 pt-1.5 pb-1">
+                                <div className="truncate text-[11px] font-bold text-foreground">{gif.title}</div>
+                                <div className="truncate text-[9.5px] text-muted-foreground">{gif.subtitle}</div>
+                              </div>
                             </button>
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex items-center justify-between border-t border-border/60 px-2 py-1">
+                              <button
+                                onClick={() => placeGifAsset(gif)}
+                                className="text-[10px] font-semibold text-primary hover:underline cursor-pointer"
+                              >
+                                + Add
+                              </button>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  aria-label={isFavorited(`gif:${gif.id}`) ? `Remove ${gif.title} from favorites` : `Save ${gif.title} to favorites`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void toggleFavorite({
+                                      id: `gif:${gif.id}`,
+                                      kind: "gif",
+                                      label: gif.title,
+                                      subtitle: gif.subtitle,
+                                      payload: { gifId: gif.id },
+                                    });
+                                  }}
+                                  className={`cursor-pointer ${
+                                    isFavorited(`gif:${gif.id}`)
+                                      ? "text-amber-400"
+                                      : "text-muted-foreground hover:text-amber-400"
+                                  }`}
+                                >
+                                  <Star className={`h-3 w-3 ${isFavorited(`gif:${gif.id}`) ? "fill-amber-400" : ""}`} />
+                                </button>
+                                <a
+                                  href={gif.publicUrl}
+                                  download={`${gif.id}.gif`}
+                                  title={`Download ${gif.id}.gif`}
+                                  className="text-muted-foreground hover:text-foreground"
+                                >
+                                  <Download className="h-3 w-3" />
+                                </a>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {(mediaFilter === "all" || mediaFilter === "computers") && (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between border-b border-border/70 pb-1">
+                        <span className="text-[10.5px] font-bold uppercase tracking-wider text-foreground">Code Computer SVGs</span>
+                        <span className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-[9.5px] text-muted-foreground">{COMPUTER_VARIANTS.length}</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        {COMPUTER_VARIANTS.map((v) => {
+                          const favId = `computer:${v.id}`;
+                          const starred = isFavorited(favId);
+                          return (
+                            <div key={v.id} className="group relative">
+                              <button
+                                draggable
+                                onDragStart={(e) =>
+                                  e.dataTransfer.setData(
+                                    "application/gitskin-item",
+                                    JSON.stringify({ kind: "computer", extra: v.id }),
+                                  )
+                                }
+                                onClick={() => placeNode("computer", undefined, undefined, v.id)}
+                                className="flex w-full flex-col overflow-hidden rounded-xl border border-border bg-card text-left transition hover:border-primary/60 cursor-grab active:cursor-grabbing"
+                              >
+                                <ElementMiniPreview
+                                  kind="computer"
+                                  variant={v.id}
+                                  className="aspect-[16/9] w-full rounded-none border-b border-border/70"
+                                />
+                                <div className="px-2 py-1.5">
+                                  <div className="truncate text-[11px] font-bold text-foreground">{v.label}</div>
+                                  <div className="truncate text-[9.5px] text-muted-foreground">{v.subtitle}</div>
+                                </div>
+                              </button>
                               <button
                                 type="button"
-                                aria-label={isFavorited(`gif:${gif.id}`) ? `Remove ${gif.title} from favorites` : `Save ${gif.title} to favorites`}
+                                aria-label={starred ? `Remove ${v.label} from favorites` : `Save ${v.label} to favorites`}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   void toggleFavorite({
-                                    id: `gif:${gif.id}`,
-                                    kind: "gif",
-                                    label: gif.title,
-                                    subtitle: gif.subtitle,
-                                    payload: { gifId: gif.id },
+                                    id: favId,
+                                    kind: "computer",
+                                    label: v.label,
+                                    subtitle: v.subtitle,
+                                    payload: { variant: v.id },
                                   });
                                 }}
-                                className={`cursor-pointer ${
-                                  isFavorited(`gif:${gif.id}`)
-                                    ? "text-amber-400"
-                                    : "text-muted-foreground hover:text-amber-400"
+                                className={`absolute right-1.5 top-1.5 rounded-md bg-black/65 p-1 backdrop-blur-xs transition cursor-pointer ${
+                                  starred ? "text-amber-400" : "text-white/75 hover:text-amber-400"
                                 }`}
                               >
-                                <Star className={`h-3 w-3 ${isFavorited(`gif:${gif.id}`) ? "fill-amber-400" : ""}`} />
+                                <Star className={`h-3 w-3 ${starred ? "fill-amber-400" : ""}`} />
                               </button>
-                              <a
-                                href={gif.publicUrl}
-                                download={`${gif.id}.gif`}
-                                title={`Download ${gif.id}.gif`}
-                                className="text-muted-foreground hover:text-foreground"
-                              >
-                                <Download className="h-3 w-3" />
-                              </a>
                             </div>
-                          </div>
-                        </div>
-                      ))}
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
+                  )}
 
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-semibold text-foreground">Code Computer SVGs</span>
-                      <span className="font-mono text-[10px] text-muted-foreground">{COMPUTER_VARIANTS.length}</span>
+                  {(mediaFilter === "all" || mediaFilter === "scenes") && (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between border-b border-border/70 pb-1">
+                        <span className="text-[10.5px] font-bold uppercase tracking-wider text-foreground">Contribution Scenes</span>
+                        <span className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-[9.5px] text-muted-foreground">2</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        {(
+                          [
+                            ["city", "3D City", "Glowing voxel skyline"],
+                            ["pond", "Koi Pond", "Commits as fish"],
+                          ] as const
+                        ).map(([kind, title, sub]) => {
+                          const favId = `element:${kind}`;
+                          const starred = isFavorited(favId);
+                          return (
+                            <div key={kind} className="group relative">
+                              <button
+                                draggable
+                                onDragStart={(e) =>
+                                  e.dataTransfer.setData("application/gitskin-item", JSON.stringify({ kind }))
+                                }
+                                onClick={() => placeNode(kind)}
+                                className="flex w-full flex-col overflow-hidden rounded-xl border border-border bg-card text-left transition hover:border-primary/60 cursor-grab active:cursor-grabbing"
+                              >
+                                <ElementMiniPreview
+                                  kind={kind}
+                                  className="aspect-[16/9] w-full rounded-none border-b border-border/70"
+                                />
+                                <div className="px-2 py-1.5">
+                                  <div className="truncate text-[11px] font-bold text-foreground">{title}</div>
+                                  <div className="truncate text-[9.5px] text-muted-foreground">{sub}</div>
+                                </div>
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={starred ? `Remove ${title} from favorites` : `Save ${title} to favorites`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void toggleFavorite({
+                                    id: favId,
+                                    kind: "element",
+                                    label: title,
+                                    subtitle: sub,
+                                    payload: { elementKind: kind },
+                                  });
+                                }}
+                                className={`absolute right-1.5 top-1.5 rounded-md bg-black/65 p-1 backdrop-blur-xs transition cursor-pointer ${
+                                  starred ? "text-amber-400" : "text-white/75 hover:text-amber-400"
+                                }`}
+                              >
+                                <Star className={`h-3 w-3 ${starred ? "fill-amber-400" : ""}`} />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
-                    <div className="space-y-1.5">
-                      {COMPUTER_VARIANTS.map((v) => {
-                        const favId = `computer:${v.id}`;
-                        const starred = isFavorited(favId);
-                        return (
-                          <div key={v.id} className="flex items-center gap-1 rounded-xl border border-border bg-card px-2 py-1.5 transition hover:border-primary/60">
-                            <button
-                              draggable
-                              onDragStart={(e) =>
-                                e.dataTransfer.setData(
-                                  "application/gitskin-item",
-                                  JSON.stringify({ kind: "computer", extra: v.id }),
-                                )
-                              }
-                              onClick={() => placeNode("computer", undefined, undefined, v.id)}
-                              className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-grab active:cursor-grabbing"
-                            >
-                              <MonitorPlay className="h-4 w-4 shrink-0 text-primary" />
-                              <div className="min-w-0 flex-1">
-                                <div className="truncate text-xs font-semibold text-foreground">{v.label}</div>
-                                <div className="truncate text-[10px] text-muted-foreground">{v.subtitle}</div>
-                              </div>
-                            </button>
-                            <button
-                              type="button"
-                              aria-label={starred ? `Remove ${v.label} from favorites` : `Save ${v.label} to favorites`}
-                              onClick={() =>
-                                void toggleFavorite({
-                                  id: favId,
-                                  kind: "computer",
-                                  label: v.label,
-                                  subtitle: v.subtitle,
-                                  payload: { variant: v.id },
-                                })
-                              }
-                              className={`rounded p-1 cursor-pointer ${starred ? "text-amber-400" : "text-muted-foreground/60 hover:text-amber-400"}`}
-                            >
-                              <Star className={`h-3 w-3 ${starred ? "fill-amber-400" : ""}`} />
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
+                  )}
 
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-semibold text-foreground">Contribution Scenes</span>
-                      <span className="font-mono text-[10px] text-muted-foreground">2</span>
+                  {(mediaFilter === "all" || mediaFilter === "games") && (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between border-b border-border/70 pb-1">
+                        <span className="text-[10.5px] font-bold uppercase tracking-wider text-foreground">Contribution Games</span>
+                        <span className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-[9.5px] text-muted-foreground">{CONTRIBUTION_GAMES.length}</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        {CONTRIBUTION_GAMES.map((g) => {
+                          const favId = `element:${g.id}`;
+                          const starred = isFavorited(favId);
+                          return (
+                            <div key={g.id} className="group relative">
+                              <button
+                                draggable
+                                onDragStart={(e) =>
+                                  e.dataTransfer.setData(
+                                    "application/gitskin-item",
+                                    JSON.stringify({ kind: g.id }),
+                                  )
+                                }
+                                onClick={() => selectContributionGame(g.id)}
+                                className="flex w-full flex-col overflow-hidden rounded-xl border border-border bg-card text-left transition hover:border-primary/60 cursor-grab active:cursor-grabbing"
+                              >
+                                <ElementMiniPreview
+                                  kind={g.id}
+                                  className="aspect-[16/9] w-full rounded-none border-b border-border/70"
+                                />
+                                <div className="px-2 py-1.5">
+                                  <div className="truncate text-[11px] font-bold text-foreground">{g.short}</div>
+                                  <div className="truncate text-[9.5px] text-muted-foreground">{g.label}</div>
+                                </div>
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={starred ? `Remove ${g.label} from favorites` : `Save ${g.label} to favorites`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void toggleFavorite({
+                                    id: favId,
+                                    kind: "element",
+                                    label: g.label,
+                                    subtitle: g.short,
+                                    payload: { elementKind: g.id },
+                                  });
+                                }}
+                                className={`absolute right-1.5 top-1.5 rounded-md bg-black/65 p-1 backdrop-blur-xs transition cursor-pointer ${
+                                  starred ? "text-amber-400" : "text-white/75 hover:text-amber-400"
+                                }`}
+                              >
+                                <Star className={`h-3 w-3 ${starred ? "fill-amber-400" : ""}`} />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <button
-                        draggable
-                        onDragStart={(e) =>
-                          e.dataTransfer.setData("application/gitskin-item", JSON.stringify({ kind: "city" }))
-                        }
-                        onClick={() => placeNode("city")}
-                        className="flex items-center gap-1.5 rounded-xl border border-border bg-card px-2 py-2 text-left text-[11px] font-semibold text-foreground transition hover:border-primary/60 cursor-grab active:cursor-grabbing"
-                      >
-                        <Sparkles className="h-3.5 w-3.5 shrink-0 text-primary" />
-                        <span className="truncate">3D City</span>
-                      </button>
-                      <button
-                        draggable
-                        onDragStart={(e) =>
-                          e.dataTransfer.setData("application/gitskin-item", JSON.stringify({ kind: "pond" }))
-                        }
-                        onClick={() => placeNode("pond")}
-                        className="flex items-center gap-1.5 rounded-xl border border-border bg-card px-2 py-2 text-left text-[11px] font-semibold text-foreground transition hover:border-primary/60 cursor-grab active:cursor-grabbing"
-                      >
-                        <Fish className="h-3.5 w-3.5 shrink-0 text-primary" />
-                        <span className="truncate">Koi Pond</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-semibold text-foreground">Contribution Games</span>
-                      <span className="font-mono text-[10px] text-muted-foreground">{CONTRIBUTION_GAMES.length}</span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      {CONTRIBUTION_GAMES.map((g) => (
-                        <button
-                          key={g.id}
-                          draggable
-                          onDragStart={(e) =>
-                            e.dataTransfer.setData(
-                              "application/gitskin-item",
-                              JSON.stringify({ kind: g.id }),
-                            )
-                          }
-                          onClick={() => selectContributionGame(g.id)}
-                          className="flex items-center gap-1.5 rounded-xl border border-border bg-card px-2 py-2 text-left text-[11px] font-semibold text-foreground transition hover:border-primary/60 cursor-grab active:cursor-grabbing"
-                        >
-                          <Gamepad2 className="h-3.5 w-3.5 shrink-0 text-primary" />
-                          <span className="truncate">{g.short}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+                  )}
                 </div>
               )}
 
@@ -2030,6 +2534,55 @@ export function ProEditor({
                       }}
                     />
                   </label>
+
+                  {/* Display mode choice: Logo + Text, Logo Only, or Text Only */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-semibold text-muted-foreground">Display mode</span>
+                      {selectedNode?.type === "tech_badge" && selectedNode.displayMode !== logoDisplayModeChoice && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextW = computeLogoBadgeWidth(
+                              selectedNode.label,
+                              logoDisplayModeChoice,
+                              selectedNode.fontSize,
+                              selectedNode.iconSize,
+                              selectedNode.gap,
+                            );
+                            updateNode({ displayMode: logoDisplayModeChoice, width: nextW } as Partial<SceneNode>);
+                            showToast(`Updated "${selectedNode.label}" to ${logoDisplayModeChoice === "both" ? "Logo + Text" : logoDisplayModeChoice === "logo" ? "Logo Only" : "Text Only"}`);
+                          }}
+                          className="text-[9.5px] font-semibold text-primary hover:underline cursor-pointer"
+                        >
+                          Apply to selected
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-3 gap-1 rounded-lg border border-border bg-muted p-0.5" role="group" aria-label="Logo display mode">
+                      {(
+                        [
+                          ["both", "Logo + Text"],
+                          ["logo", "Logo Only"],
+                          ["text", "Text Only"],
+                        ] as const
+                      ).map(([dm, label]) => (
+                        <button
+                          key={dm}
+                          type="button"
+                          aria-pressed={logoDisplayModeChoice === dm}
+                          onClick={() => setLogoDisplayModeChoice(dm)}
+                          className={`rounded-md py-1 text-[10px] font-semibold transition cursor-pointer ${
+                            logoDisplayModeChoice === dm
+                              ? "bg-primary text-primary-foreground shadow-xs"
+                              : "text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
 
                   {/* Style / Quality pills */}
                   <div className="space-y-1">
@@ -2107,7 +2660,7 @@ export function ProEditor({
                   </div>
 
                   {/* Real brand logo tiles */}
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className={logoDisplayModeChoice === "logo" ? "grid grid-cols-3 gap-2" : "grid grid-cols-2 gap-2"}>
                     {filteredLogos.map((lg) => {
                       const prev = renderTechLogoSvg(lg, {
                         style: logoStyleChoice,
@@ -2137,23 +2690,50 @@ export function ProEditor({
                               )
                             }
                             onClick={() => placeNode("tech", lg.id)}
-                            className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-grab active:cursor-grabbing"
+                            title={
+                              logoDisplayModeChoice === "logo"
+                                ? `Add ${lg.label} (logo only)`
+                                : logoDisplayModeChoice === "text"
+                                  ? `Add ${lg.label} (text only)`
+                                  : `Add ${lg.label} (logo + text)`
+                            }
+                            className={`flex min-w-0 flex-1 items-center cursor-grab active:cursor-grabbing ${
+                              logoDisplayModeChoice === "logo"
+                                ? "justify-center"
+                                : logoDisplayModeChoice === "text"
+                                  ? "justify-center"
+                                  : "gap-2 text-left"
+                            }`}
                           >
-                            <span
-                              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#0d1117] ${animClass}`}
-                              style={{ color: lg.brandColor }}
-                            >
-                              <svg
-                                width="17"
-                                height="17"
-                                viewBox="-3 -3 30 30"
-                                className={innerAnimClass}
-                                dangerouslySetInnerHTML={{
-                                  __html: `${prev.defs ? `<defs>${prev.defs}</defs>` : ""}<g${prev.filterAttr}>${prev.markup}</g>`,
-                                }}
-                              />
-                            </span>
-                            <span className="min-w-0 flex-1 truncate text-[11px] font-medium text-foreground">{lg.label}</span>
+                            {logoDisplayModeChoice !== "text" && (
+                              <span
+                                className={`flex shrink-0 items-center justify-center rounded-lg bg-[#0d1117] ${
+                                  logoDisplayModeChoice === "logo" ? "h-8 w-8" : "h-7 w-7"
+                                } ${animClass}`}
+                                style={{ color: lg.brandColor }}
+                              >
+                                <svg
+                                  width={logoDisplayModeChoice === "logo" ? 20 : 17}
+                                  height={logoDisplayModeChoice === "logo" ? 20 : 17}
+                                  viewBox="-3 -3 30 30"
+                                  className={innerAnimClass}
+                                  dangerouslySetInnerHTML={{
+                                    __html: `${prev.defs ? `<defs>${prev.defs}</defs>` : ""}<g${prev.filterAttr}>${prev.markup}</g>`,
+                                  }}
+                                />
+                              </span>
+                            )}
+                            {logoDisplayModeChoice !== "logo" && (
+                              <span
+                                className={`min-w-0 truncate font-medium text-foreground ${
+                                  logoDisplayModeChoice === "text"
+                                    ? "rounded-md bg-[#0d1117] px-2 py-1 text-[11px] font-bold text-[#e6edf3]"
+                                    : "flex-1 text-[11px]"
+                                }`}
+                              >
+                                {lg.label}
+                              </span>
+                            )}
                           </button>
                           <button
                             type="button"
@@ -2168,7 +2748,9 @@ export function ProEditor({
                                 payload: { techId: lg.id },
                               });
                             }}
-                            className={`shrink-0 rounded p-0.5 cursor-pointer ${starred ? "text-amber-400" : "text-muted-foreground/50 hover:text-amber-400"}`}
+                            className={`shrink-0 rounded p-0.5 cursor-pointer ${
+                              logoDisplayModeChoice === "logo" ? "absolute right-0.5 top-0.5 bg-card/85" : ""
+                            } ${starred ? "text-amber-400" : "text-muted-foreground/50 hover:text-amber-400"}`}
                           >
                             <Star className={`h-3 w-3 ${starred ? "fill-amber-400" : ""}`} />
                           </button>
@@ -2532,7 +3114,7 @@ export function ProEditor({
                   ) : (
                     <div className="space-y-2">
                       {filteredFavorites.map((fav) => {
-                        const gifAsset = fav.kind === "gif" ? ANIMATED_GIF_ASSETS.find((g) => g.id === fav.payload.gifId) : undefined;
+                        const gifAsset = fav.kind === "gif" ? ANIMATED_GIF_CATALOG.find((g) => g.id === fav.payload.gifId) : undefined;
                         const techLogo = fav.kind === "logo" && fav.payload.techId ? TECH_LOGOS.find((t) => t.id === fav.payload.techId) : undefined;
                         const linkMeta = fav.kind === "link" && fav.payload.platform ? getLinkPlatform(fav.payload.platform as LinkPlatform) : undefined;
                         const techPreview = techLogo
@@ -2584,6 +3166,26 @@ export function ProEditor({
                                       dangerouslySetInnerHTML={{ __html: renderLinkIconMarkup(linkMeta, linkMeta.brandColor) }}
                                     />
                                   </span>
+                                ) : fav.kind === "template" && fav.payload.templateKey ? (
+                                  <img
+                                    src={`/api/render?slug=${encodeURIComponent(fav.payload.templateKey)}&username=${encodeURIComponent(stats.username)}&block=scene`}
+                                    alt={fav.label}
+                                    loading="lazy"
+                                    className="h-9 w-12 shrink-0 rounded-md border border-border/70 bg-[#081214] object-cover object-top"
+                                  />
+                                ) : fav.kind === "computer" && fav.payload.variant ? (
+                                  <ElementMiniPreview
+                                    kind="computer"
+                                    variant={fav.payload.variant}
+                                    className="h-9 w-12 shrink-0 border border-border/70"
+                                  />
+                                ) : fav.kind === "element" && fav.payload.elementKind ? (
+                                  <ElementMiniPreview
+                                    kind={fav.payload.elementKind}
+                                    className="h-9 w-12 shrink-0 border border-border/70"
+                                  />
+                                ) : fav.kind === "node" && fav.payload.node ? (
+                                  <LayerThumb node={fav.payload.node} avatarUrl={stats.avatarUrl} />
                                 ) : (
                                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-muted text-amber-400">
                                     <Star className="h-4 w-4 fill-amber-400" />
@@ -2633,131 +3235,287 @@ export function ProEditor({
               )}
 
               {leftTab === "templates" && (
-                <div className="space-y-2.5 pt-2">
+                <div className="space-y-4 pt-2">
                   {(
                     [
-                      ["blank", "Blank Canvas", "Empty canvas · your ideas, no limits"],
-                      ["bauhaus-poster", "Bauhaus Poster", "Geometric poster · bold primary colors"],
-                      ["architect-blueprint", "Architect Blueprint", "Drafting grid · isometric city study"],
-                      ["botanical-journal", "Botanical Journal", "Sage leaves · serif field notes"],
-                      ["orbital-mission", "Orbital Mission", "Planetary orbits · mission telemetry"],
-                      ["swiss-portfolio", "Swiss Portfolio", "Asymmetric typography · selected work"],
-                      ["polaroid-deck", "Polaroid Deck", "Tilted photo · tape · sticky notes"],
-                      ["boarding-pass", "Boarding Pass", "DEV → PROD ticket · barcode"],
-                      ["passport-visa", "Travel Passport", "Navy cover · visa ink stamps"],
-                      ["dev-receipt", "Dev Cafe Receipt", "Thermal paper · itemized KPIs"],
-                      ["vintage-postcard", "Vintage Postcard", "Airmail stripes · stamp portrait"],
-                      ["manga-issue", "Comic Issue Cover", "ISSUE #027 · starburst badge"],
-                      ["vintage-cassette", "Vintage Cassette", "Spinning reels · mixtape · EQ"],
-                      ["security-badge", "ID Security Badge", "Holo ribbon · QR matrix"],
-                      ["vinyl-sleeve", "Vinyl Record LP", "Spinning disc · tracklist"],
-                      ["metro-pass", "Metro Transit Pass", "Rail card · animated lines"],
-                      ["editorial-zine", "Editorial Zine", "Broadsheet · serif · red stamps"],
-                      ["industrial-synth", "Industrial Synth", "4 knobs · OLED · sequencer"],
-                      ["pixel-rpg-hud", "Pixel RPG HUD", "HP/MP/XP bars · quests"],
-                      ["cyber-console", "Cyber Console", "Emerald terminal · City · Snake"],
-                      ["aurora-studio", "Aurora Studio", "Indigo & cyan studio theme"],
-                      ["pcb-hardware", "Solder Mask PCB", "Hardware & IoT gold accents"],
-
+                      {
+                        label: "Real-World Inspired",
+                        items: [
+                          ["dieter-braun", "Braun Spec Sheet", "Dieter Rams aluminum · signal orange"],
+                          ["graphite-readme", "Graphite Issue", "Linear / Vercel dark · hairline grid"],
+                          ["morning-broadsheet", "Morning Edition", "Newsprint broadsheet · Playfair serif"],
+                          ["yamanote-line", "Tokyo Rail Sign", "JR East wayfinding · station roundel"],
+                          ["contact-sheet-35", "35mm Contact Sheet", "Kodak darkroom · film sprockets"],
+                          ["github-paper", "README Classic", "GitHub Light · honest typography"],
+                          ["blank", "Blank Canvas", "Empty canvas · build from scratch"],
+                        ],
+                      },
+                      {
+                        label: "Editorial & Print",
+                        items: [
+                          ["bauhaus-poster", "Bauhaus Poster", "Primary geometry · bold poster"],
+                          ["swiss-portfolio", "Swiss Portfolio", "Asymmetric grid · selected work"],
+                          ["editorial-zine", "Editorial Zine", "Broadsheet · serif · red stamps"],
+                          ["botanical-journal", "Botanical Journal", "Sage paper · serif field notes"],
+                          ["architect-blueprint", "Architect Blueprint", "Drafting grid · elevation study"],
+                        ],
+                      },
+                      {
+                        label: "Physical Artifacts",
+                        items: [
+                          ["boarding-pass", "Boarding Pass", "DEV → PROD ticket · barcode"],
+                          ["passport-visa", "Travel Passport", "Navy cover · visa ink stamps"],
+                          ["dev-receipt", "Dev Cafe Receipt", "Thermal paper · itemized KPIs"],
+                          ["vintage-postcard", "Vintage Postcard", "Airmail stripes · stamp portrait"],
+                          ["polaroid-deck", "Polaroid Deck", "Tilted photo · tape · notes"],
+                          ["vintage-cassette", "Vintage Cassette", "Spinning reels · mixtape · EQ"],
+                          ["vinyl-sleeve", "Vinyl Record LP", "Spinning disc · tracklist"],
+                          ["security-badge", "ID Security Badge", "Ribbon pass · QR matrix"],
+                          ["metro-pass", "Metro Transit Pass", "Rail card · animated lines"],
+                        ],
+                      },
+                      {
+                        label: "Themed & Classic",
+                        items: [
+                          ["industrial-synth", "Industrial Synth", "4 knobs · OLED · sequencer"],
+                          ["manga-issue", "Comic Issue Cover", "ISSUE #027 · starburst badge"],
+                          ["pixel-rpg-hud", "Pixel RPG HUD", "HP/MP/XP bars · quests"],
+                          ["orbital-mission", "Orbital Mission", "Planetary orbits · telemetry"],
+                          ["cyber-console", "Cyber Console", "Emerald terminal · City · Snake"],
+                          ["aurora-studio", "Aurora Studio", "Indigo & cyan dark theme"],
+                          ["pcb-hardware", "Solder Mask PCB", "Hardware & IoT gold accents"],
+                        ],
+                      },
                     ] as const
-                  ).map(([key, title, sub]) => (
-                      <div key={key} className="relative group">
-                        <button
-                          aria-label={key === "blank" ? "Start a blank design" : undefined}
-                          onClick={() => {
-                            const preset = buildAtomicPreset(key);
-                            commit(preset);
-                            setSkinName(title);
-                            setSelectedId(null);
-                            setIsolatedNodeId(null);
-                            setEditingTextId(null);
-                            if (key === "blank") {
-                              setLeftTab("elements");
-                              setInspectorOpen(false);
-                              setSearchQuery("");
-                            }
-                            if (window.matchMedia("(max-width: 760px)").matches) setDrawerOpen(false);
-                            showToast(key === "blank" ? "Blank design ready. Add your first element; Undo restores the previous canvas." : `Loaded "${title}"`, true);
-                          }}
-                          className="ed-template w-full overflow-hidden rounded-xl border border-border bg-card text-left transition hover:border-primary/55 cursor-pointer"
-                        >
-                          {key !== "blank" ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
-                              src={`/api/render?slug=${encodeURIComponent(key)}&username=${encodeURIComponent(stats.username)}&block=scene`}
-                              alt={title}
-                              loading="lazy"
-                              className="aspect-[16/9] w-full border-b border-border bg-card object-cover object-top transition group-hover:scale-[1.02]"
-                            />
-                          ) : (
-                            <div className="flex aspect-[16/9] w-full items-center justify-center border-b border-dashed border-border bg-card text-xs font-mono text-muted-foreground">
-                              + Blank Canvas
-                            </div>
-                          )}
-                          <div className="p-2 pr-8">
-                            <div className="text-xs font-bold text-foreground">{title}</div>
-                            <div className="text-[10px] text-muted-foreground">{sub}</div>
-                          </div>
-                        </button>
-                        {key !== "blank" && (
-                          <button
-                            type="button"
-                            aria-label={isFavorited(`template:${key}`) ? `Remove ${title} from favorites` : `Save ${title} to favorites`}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void toggleFavorite({
-                                id: `template:${key}`,
-                                kind: "template",
-                                label: title,
-                                subtitle: sub,
-                                payload: { templateKey: key },
-                              });
-                            }}
-                            className={`absolute bottom-2 right-2 rounded-md p-1 transition cursor-pointer ${
-                              isFavorited(`template:${key}`)
-                                ? "text-amber-400"
-                                : "text-muted-foreground/60 hover:text-amber-400"
-                            }`}
-                          >
-                            <Star className={`h-3.5 w-3.5 ${isFavorited(`template:${key}`) ? "fill-amber-400" : ""}`} />
-                          </button>
-                        )}
+                  ).map((section) => (
+                    <div key={section.label} className="space-y-2">
+                      <div className="flex items-center justify-between border-b border-border/70 pb-1">
+                        <h3 className="text-[10.5px] font-bold uppercase tracking-wider text-foreground">
+                          {section.label}
+                        </h3>
+                        <span className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-[9.5px] text-muted-foreground">
+                          {section.items.length}
+                        </span>
                       </div>
+                      <div className="space-y-2">
+                        {section.items.map(([key, title, sub]) => (
+                          <div key={key} className="relative group">
+                            <button
+                              aria-label={key === "blank" ? "Start a blank design" : undefined}
+                              onClick={() => {
+                                const preset = buildAtomicPreset(key);
+                                commit(preset);
+                                setSkinName(title);
+                                setSelectedId(null);
+                                setIsolatedNodeId(null);
+                                setEditingTextId(null);
+                                if (key === "blank") {
+                                  setLeftTab("elements");
+                                  setInspectorOpen(false);
+                                  setSearchQuery("");
+                                }
+                                if (window.matchMedia("(max-width: 760px)").matches) setDrawerOpen(false);
+                                showToast(key === "blank" ? "Blank design ready. Add your first element; Undo restores the previous canvas." : `Loaded "${title}"`, true);
+                              }}
+                              className="ed-template w-full overflow-hidden rounded-xl border border-border bg-card text-left transition hover:border-primary/55 cursor-pointer"
+                            >
+                              {key !== "blank" ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                  src={`/api/render?slug=${encodeURIComponent(key)}&username=${encodeURIComponent(stats.username)}&block=scene`}
+                                  alt={title}
+                                  loading="lazy"
+                                  className="aspect-[16/9] w-full border-b border-border bg-card object-cover object-top transition group-hover:scale-[1.02]"
+                                />
+                              ) : (
+                                <div className="flex aspect-[16/9] w-full items-center justify-center border-b border-dashed border-border bg-card text-xs font-mono text-muted-foreground">
+                                  + Blank Canvas
+                                </div>
+                              )}
+                              <div className="p-2 pr-8">
+                                <div className="text-xs font-bold text-foreground">{title}</div>
+                                <div className="text-[10px] text-muted-foreground">{sub}</div>
+                              </div>
+                            </button>
+                            {key !== "blank" && (
+                              <button
+                                type="button"
+                                aria-label={isFavorited(`template:${key}`) ? `Remove ${title} from favorites` : `Save ${title} to favorites`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void toggleFavorite({
+                                    id: `template:${key}`,
+                                    kind: "template",
+                                    label: title,
+                                    subtitle: sub,
+                                    payload: { templateKey: key },
+                                  });
+                                }}
+                                className={`absolute bottom-2 right-2 rounded-md p-1 transition cursor-pointer ${
+                                  isFavorited(`template:${key}`)
+                                    ? "text-amber-400"
+                                    : "text-muted-foreground/60 hover:text-amber-400"
+                                }`}
+                              >
+                                <Star className={`h-3.5 w-3.5 ${isFavorited(`template:${key}`) ? "fill-amber-400" : ""}`} />
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
                   ))}
                 </div>
               )}
 
               {leftTab === "layers" && (
-                <div className="space-y-1 pt-2">
-                  {[...scene.nodes].reverse().map((n) => {
-                    const active = n.id === selectedId;
-                    return (
-                      <div
-                        key={n.id}
-                        onClick={() => {
-                          setSelectedId(n.id);
-                          setInspectorTab("design");
-                        }}
-                        className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-[11px] cursor-pointer transition ${
-                          active
-                            ? "border-primary/60 bg-primary/15 text-foreground"
-                            : "border-transparent bg-muted text-foreground hover:bg-muted"
-                        }`}
-                      >
-                        <button aria-label={`Select ${n.name}`} onClick={() => { setSelectedId(n.id); setInspectorTab("design"); }} className={`flex-1 truncate text-left font-medium ${!n.visible ? "opacity-40 line-through" : ""}`}>
-                          {n.name}
+                <div className="space-y-2.5 pt-1">
+                  {/* Canvas overview summary */}
+                  <div className="flex items-center justify-between rounded-xl border border-border bg-muted/45 px-2.5 py-2 text-[10px]">
+                    <span className="font-semibold text-foreground">{layerStats.total} components</span>
+                    <span className="font-mono text-muted-foreground">
+                      {layerStats.visible} visible
+                      {layerStats.hidden > 0 ? ` · ${layerStats.hidden} hidden` : ""}
+                      {layerStats.locked > 0 ? ` · ${layerStats.locked} locked` : ""}
+                    </span>
+                  </div>
+
+                  {/* Layer filter pills */}
+                  <div className="flex flex-wrap gap-1" role="group" aria-label="Filter layers">
+                    {(
+                      [
+                        ["all", "All", layerStats.total],
+                        ["text", "Text", layerStats.byCat.text],
+                        ["media", "Media", layerStats.byCat.media],
+                        ["data", "Data", layerStats.byCat.data],
+                        ["scenes", "Scenes", layerStats.byCat.scenes],
+                        ["hidden", "Hidden", layerStats.hidden],
+                      ] as const
+                    )
+                      .filter(([id, , count]) => id === "all" || count > 0 || layerFilter === id)
+                      .map(([id, label, count]) => (
+                        <button
+                          key={id}
+                          type="button"
+                          aria-pressed={layerFilter === id}
+                          onClick={() => setLayerFilter(id)}
+                          className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold transition cursor-pointer ${
+                            layerFilter === id
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border bg-card text-muted-foreground hover:border-primary/50 hover:text-foreground"
+                          }`}
+                        >
+                          {label} ({count})
                         </button>
-                        <button onClick={(e) => { e.stopPropagation(); moveLayer(n.id, "up"); }} className="text-muted-foreground hover:text-foreground cursor-pointer"><ArrowUp className="h-3 w-3" /></button>
-                        <button onClick={(e) => { e.stopPropagation(); moveLayer(n.id, "down"); }} className="text-muted-foreground hover:text-foreground cursor-pointer"><ArrowDown className="h-3 w-3" /></button>
-                        <button onClick={(e) => { e.stopPropagation(); setScene((p) => ({ ...p, nodes: p.nodes.map((x) => x.id === n.id ? { ...x, locked: !x.locked } as SceneNode : x) })); }} className="text-muted-foreground hover:text-primary cursor-pointer">
-                          {n.locked ? <Lock className="h-3 w-3 text-primary" /> : <Unlock className="h-3 w-3" />}
-                        </button>
-                        <button onClick={(e) => { e.stopPropagation(); setScene((p) => ({ ...p, nodes: p.nodes.map((x) => x.id === n.id ? { ...x, visible: !x.visible } as SceneNode : x) })); }} className="text-muted-foreground hover:text-primary cursor-pointer">
-                          {n.visible ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
-                        </button>
-                      </div>
-                    );
-                  })}
+                      ))}
+                  </div>
+
+                  {filteredLayerMeta.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-border p-4 text-center text-[11px] text-muted-foreground">
+                      {scene.nodes.length === 0
+                        ? "No elements on the canvas yet."
+                        : "No layers match this filter."}
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {filteredLayerMeta.map(({ node: n, summary }) => {
+                        const active = n.id === selectedId;
+                        return (
+                          <div
+                            key={n.id}
+                            onClick={() => {
+                              setSelectedId(n.id);
+                              setInspectorTab("design");
+                            }}
+                            onPointerEnter={() => setHoveredId(n.id)}
+                            onPointerLeave={() => setHoveredId((prev) => (prev === n.id ? null : prev))}
+                            className={`group flex flex-col gap-1.5 rounded-xl border p-2 text-[11px] cursor-pointer transition ${
+                              active
+                                ? "border-primary/70 bg-primary/12 text-foreground shadow-xs"
+                                : "border-border bg-card text-foreground hover:border-primary/45 hover:bg-muted/60"
+                            } ${!n.visible ? "opacity-60" : ""}`}
+                          >
+                            <div className="flex items-center gap-2">
+                              <LayerThumb node={n} avatarUrl={stats.avatarUrl} />
+                              <button
+                                aria-label={`Select ${n.name}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedId(n.id);
+                                  setInspectorTab("design");
+                                }}
+                                className="min-w-0 flex-1 text-left cursor-pointer"
+                              >
+                                <div className="flex items-center gap-1.5">
+                                  <span className={`truncate text-[11.5px] font-bold ${!n.visible ? "line-through" : ""}`}>
+                                    {n.name}
+                                  </span>
+                                  <span className="shrink-0 rounded bg-muted px-1.5 py-0.25 font-mono text-[8.5px] font-semibold uppercase tracking-wide text-muted-foreground">
+                                    {summary.badge}
+                                  </span>
+                                </div>
+                                <div className="mt-0.5 truncate text-[10px] text-muted-foreground">
+                                  {summary.preview}
+                                </div>
+                              </button>
+                            </div>
+                            <div className="flex items-center justify-between border-t border-border/50 pt-1 text-[9.5px] text-muted-foreground">
+                              <span className="font-mono">
+                                {Math.round(n.width)}×{Math.round(n.height)}
+                              </span>
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  title="Bring forward"
+                                  aria-label={`Move ${n.name} up`}
+                                  onClick={(e) => { e.stopPropagation(); moveLayer(n.id, "up"); }}
+                                  className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+                                >
+                                  <ArrowUp className="h-3 w-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  title="Send backward"
+                                  aria-label={`Move ${n.name} down`}
+                                  onClick={(e) => { e.stopPropagation(); moveLayer(n.id, "down"); }}
+                                  className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+                                >
+                                  <ArrowDown className="h-3 w-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  title={n.locked ? "Unlock layer" : "Lock layer"}
+                                  aria-label={n.locked ? `Unlock ${n.name}` : `Lock ${n.name}`}
+                                  onClick={(e) => { e.stopPropagation(); setScene((p) => ({ ...p, nodes: p.nodes.map((x) => x.id === n.id ? { ...x, locked: !x.locked } as SceneNode : x) })); }}
+                                  className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-primary cursor-pointer"
+                                >
+                                  {n.locked ? <Lock className="h-3 w-3 text-primary" /> : <Unlock className="h-3 w-3" />}
+                                </button>
+                                <button
+                                  type="button"
+                                  title={n.visible ? "Hide layer" : "Show layer"}
+                                  aria-label={n.visible ? `Hide ${n.name}` : `Show ${n.name}`}
+                                  onClick={(e) => { e.stopPropagation(); setScene((p) => ({ ...p, nodes: p.nodes.map((x) => x.id === n.id ? { ...x, visible: !x.visible } as SceneNode : x) })); }}
+                                  className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-primary cursor-pointer"
+                                >
+                                  {n.visible ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
+                                </button>
+                                <button
+                                  type="button"
+                                  title="Delete layer"
+                                  aria-label={`Delete ${n.name}`}
+                                  onClick={(e) => { e.stopPropagation(); deleteNode(n.id); }}
+                                  className="rounded p-0.5 text-muted-foreground hover:bg-destructive/15 hover:text-destructive cursor-pointer"
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -2779,8 +3537,8 @@ export function ProEditor({
             onDuplicate={() => selectedId && duplicateNode(selectedId)}
             onDelete={() => selectedId && deleteNode(selectedId)}
             onOpenAnimate={() => {
-              setEditorMode("pro");
               setInspectorTab("animate");
+              setInspectorOpen(true);
             }}
             onCenterH={() =>
               selectedNode &&
@@ -2838,7 +3596,9 @@ export function ProEditor({
                   {scene.nodes.map((node, idx) => {
                     if (!node.visible) return null;
                     const active = node.id === selectedId;
+                    const hovered = hoveredId === node.id;
                     const isInlineEditing = editingTextId === node.id && node.type === "text";
+                    const summary = active || hovered ? describeNodeSummary(node) : null;
 
                     return (
                       <div
@@ -2850,10 +3610,14 @@ export function ProEditor({
                           height: node.height,
                           zIndex: active
                             ? 60
-                            : node.type === "shape"
-                              ? idx + 2
-                              : idx + 25,
+                            : hovered
+                              ? 58
+                              : node.type === "shape"
+                                ? idx + 2
+                                : idx + 25,
                         }}
+                        onPointerEnter={() => setHoveredId(node.id)}
+                        onPointerLeave={() => setHoveredId((prev) => (prev === node.id ? null : prev))}
                         onClick={(e) => {
                           e.stopPropagation();
                           setSelectedId(node.id);
@@ -2897,9 +3661,29 @@ export function ProEditor({
                         } ${
                           active
                             ? "ring-2 ring-primary"
-                            : "hover:ring-1 hover:ring-primary/55"
+                            : hovered
+                              ? "ring-1 ring-primary/70"
+                              : "hover:ring-1 hover:ring-primary/55"
                         }`}
                       >
+                        {summary && !isInlineEditing && (
+                          <div
+                            style={{
+                              top: node.y < 24 ? 4 : -22,
+                              left: 0,
+                              maxWidth: Math.max(140, Math.min(280, node.width + 60)),
+                            }}
+                            className={`pointer-events-none absolute z-50 flex items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 font-mono text-[10px] leading-none shadow-md ${
+                              active
+                                ? "bg-primary text-primary-foreground"
+                                : "border border-primary/50 bg-[#081214]/95 text-[#e6edf3]"
+                            }`}
+                          >
+                            <span className="font-bold uppercase tracking-wide">{summary.badge}</span>
+                            <span className="opacity-65">·</span>
+                            <span className="truncate">{summary.preview}</span>
+                          </div>
+                        )}
                         {isInlineEditing && node.type === "text" ? (
                           <textarea
                             autoFocus
@@ -2959,7 +3743,7 @@ export function ProEditor({
                 <option value="">Select an element…</option>
                 {scene.nodes.map((node) => <option key={node.id} value={node.id}>{node.name}{!node.visible ? " (hidden)" : ""}{node.locked ? " (locked)" : ""}</option>)}
               </select>
-              <button onClick={() => { setEditorMode("pro"); setInspectorTab(selectedId ? "position" : "design"); setInspectorOpen(true); }} className="ed-chip ed-chip-ink">Customize</button>
+              <button onClick={() => { setInspectorTab(selectedId ? "position" : "design"); setInspectorOpen(true); }} className="ed-chip ed-chip-ink">Edit</button>
             </div>
             <span className="ed-sep" />
             <div className="ed-dock-group">
@@ -2972,30 +3756,9 @@ export function ProEditor({
           </div>
         </div>
 
-        {/* RIGHT: SIMPLE OR PRO INSPECTOR */}
+        {/* RIGHT: UNIFIED OBJECT PROPERTIES INSPECTOR */}
         <div className={`ed-right ed-panel ${inspectorOpen ? "is-open" : ""}`}>
-          <div className="ed-settings-heading"><span>Design settings</span><button className="ed-icon" aria-label="Close design settings" onClick={() => setInspectorOpen(false)}><X size={16} /></button></div>
-          {selectedNode && <LayerOrderControls
-            index={scene.nodes.findIndex(node => node.id === selectedNode.id)}
-            count={scene.nodes.length}
-            onMove={dir => moveLayer(selectedNode.id, dir)}
-          />}
-        {editorMode === "simple" ? (
-          <SimpleStudioPanel
-            scene={scene}
-            selectedNode={selectedNode}
-            onUpdateCanvas={updateCanvas}
-            onApplyTheme={applySimpleTheme}
-            onApplyFont={applySimpleFont}
-            onAutoTidy={autoTidy}
-            onToggleTypeVisible={toggleTypeVisible}
-            onUpdateNode={updateNode}
-            onDeleteNode={() => selectedId && deleteNode(selectedId)}
-            onSwitchToPro={() => { setEditorMode("pro"); setInspectorOpen(true); }}
-            onSelectGame={selectContributionGame}
-            onImportImage={(file) => void importImageFile(file)}
-          />
-        ) : (
+          <div className="ed-settings-heading"><span>Object properties</span><button className="ed-icon" aria-label="Close object properties" onClick={() => setInspectorOpen(false)}><X size={16} /></button></div>
           <ProInspector
             node={selectedNode}
             canvas={scene.canvas}
@@ -3004,10 +3767,167 @@ export function ProEditor({
             onUpdateNode={updateNode}
             onUpdateCanvas={updateCanvas}
             onDeleteNode={() => selectedId && deleteNode(selectedId)}
+            onOpenCanvasSettings={() => setCanvasSettingsOpen(true)}
           />
-        )}
         </div>
       </div>
+
+      {/* Canvas & Theme Quick Modal */}
+      {canvasSettingsOpen && (
+        <div className="overlay" onClick={() => setCanvasSettingsOpen(false)}>
+          <div
+            className="sheet max-h-[88vh] w-full max-w-xl overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-card px-5 py-3">
+              <div className="flex items-center gap-2 text-sm font-bold text-foreground">
+                <Palette className="h-4 w-4 text-primary" />
+                Canvas &amp; Theme
+              </div>
+              <button
+                type="button"
+                aria-label="Close canvas settings"
+                onClick={() => setCanvasSettingsOpen(false)}
+                className="rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-5 p-5">
+              <div className="space-y-2">
+                <div className="text-[11px] font-semibold text-foreground">One-click Color Theme</div>
+                <div className="grid grid-cols-3 gap-2">
+                  {SIMPLE_THEMES.map((th) => (
+                    <button
+                      key={th.id}
+                      type="button"
+                      onClick={() => applySimpleTheme(th)}
+                      className="flex items-center gap-2 rounded-xl border border-border bg-card p-2 text-left text-[11px] font-semibold text-foreground transition hover:border-primary/60 cursor-pointer"
+                    >
+                      <span
+                        className="h-5 w-5 shrink-0 rounded-full border border-border"
+                        style={{ background: `linear-gradient(135deg, ${th.bg1}, ${th.accent})` }}
+                      />
+                      <span className="truncate">{th.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <div className="text-[11px] font-semibold text-foreground">Template Font Pairing</div>
+                <FontPicker
+                  compact
+                  onSelectFont={(font) => {
+                    applySimpleFont(font);
+                  }}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <div className="text-[11px] font-semibold text-foreground">Canvas Size</div>
+                <div className="grid grid-cols-2 gap-2">
+                  {(["width", "height"] as const).map((dimension) => (
+                    <label key={dimension} className="text-xs capitalize text-muted-foreground">
+                      {dimension}
+                      <input
+                        aria-label={`Canvas ${dimension}`}
+                        type="number"
+                        min={100}
+                        max={4000}
+                        value={scene.canvas[dimension]}
+                        onChange={(event) => {
+                          const value = Number(event.target.value);
+                          if (validCanvasDimension(value)) updateCanvas({ [dimension]: Math.round(value) });
+                        }}
+                        className="mt-1 w-full rounded-md border border-border bg-card p-2 text-foreground"
+                      />
+                    </label>
+                  ))}
+                </div>
+                <div className="grid grid-cols-3 gap-1.5 pt-1">
+                  {CANVAS_SIZES.map((cs) => (
+                    <button
+                      key={cs.label}
+                      type="button"
+                      onClick={() => updateCanvas({ width: cs.w, height: cs.h })}
+                      className={`rounded-xl border px-2 py-2 text-center transition cursor-pointer ${
+                        scene.canvas.height === cs.h && scene.canvas.width === cs.w
+                          ? "border-primary/50 bg-primary/15 text-primary"
+                          : "border-border bg-card text-foreground hover:border-primary/40"
+                      }`}
+                    >
+                      <div className="text-[11px] font-semibold leading-tight">{cs.label}</div>
+                      <div className="mt-0.5 font-mono text-[9px] text-muted-foreground">{cs.w}×{cs.h}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <div className="text-[11px] font-semibold text-foreground">Background Style</div>
+                <GradientPicker
+                  fill={scene.canvas.background}
+                  allowNone={false}
+                  onChange={(background) => updateCanvas({ background })}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex justify-between text-[11px] font-semibold text-foreground">
+                  <span>Global Animation Speed</span>
+                  <span className="font-mono text-primary">{scene.canvas.globalAnimationSpeed.toFixed(2)}×</span>
+                </div>
+                <input
+                  type="range"
+                  min={0.25}
+                  max={3}
+                  step={0.05}
+                  value={scene.canvas.globalAnimationSpeed}
+                  onChange={(e) => updateCanvas({ globalAnimationSpeed: Number(e.target.value) })}
+                  className="w-full accent-primary"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <label className="flex items-center justify-between rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground cursor-pointer">
+                  <span>Micro-Grid</span>
+                  <input
+                    type="checkbox"
+                    checked={scene.canvas.showGrid}
+                    onChange={(e) => updateCanvas({ showGrid: e.target.checked })}
+                    className="h-4 w-4 accent-primary"
+                  />
+                </label>
+                <label className="flex items-center justify-between rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground cursor-pointer">
+                  <span>Scanlines</span>
+                  <input
+                    type="checkbox"
+                    checked={scene.canvas.showScanlines}
+                    onChange={(e) => updateCanvas({ showScanlines: e.target.checked })}
+                    className="h-4 w-4 accent-primary"
+                  />
+                </label>
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex justify-between text-[11px] text-muted-foreground">
+                  <span>Corner Radius</span>
+                  <span className="font-mono text-foreground">{scene.canvas.borderRadius}px</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={36}
+                  value={scene.canvas.borderRadius}
+                  onChange={(e) => updateCanvas({ borderRadius: Number(e.target.value) })}
+                  className="w-full accent-primary"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Live GitHub Profile Mockup Preview Modal */}
       {ghPreviewOpen && (
@@ -3103,6 +4023,10 @@ export function ProEditor({
         onClose={() => setExportOpen(false)}
         skinName={skinName}
         readmeCode={readmeCode}
+        staticReadmeCode={staticReadmeCode}
+        svgFileName={svgFileName}
+        isLocalOrigin={isLocalOrigin}
+        syncStatus={exportSyncStatus}
         svgCode={compiledSvg}
         jsonCode={JSON.stringify(scene, null, 2)}
       />

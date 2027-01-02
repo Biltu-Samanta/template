@@ -17,13 +17,17 @@ export interface PondOptions {
   animate?: boolean;
 }
 
-const esc = (v: unknown) =>
-  String(v ?? "")
+const ESC_RE = /[&<>"']/;
+const esc = (v: unknown) => {
+  const s = String(v ?? "");
+  if (!ESC_RE.test(s)) return s;
+  return s
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+};
 
 function hashStr(input: string): number {
   let h = 2166136261;
@@ -129,13 +133,15 @@ function buildSwimPath(
     const nxt = pts[(i + 1) % n]!;
     return [(p[0] + nxt[0]) / 2, (p[1] + nxt[1]) / 2];
   });
-  let d = `M ${f(mids[n - 1]![0])} ${f(mids[n - 1]![1])}`;
+  const segs: string[] = new Array(n + 2);
+  segs[0] = `M ${f(mids[n - 1]![0])} ${f(mids[n - 1]![1])}`;
   for (let i = 0; i < n; i++) {
     const ctrl = pts[i]!;
     const end = mids[i]!;
-    d += ` Q ${f(ctrl[0])} ${f(ctrl[1])} ${f(end[0])} ${f(end[1])}`;
+    segs[i + 1] = ` Q ${f(ctrl[0])} ${f(ctrl[1])} ${f(end[0])} ${f(end[1])}`;
   }
-  d += " Z";
+  segs[n + 1] = " Z";
+  const d = segs.join("");
 
   const p0 = mids[n - 1]!;
   const p1 = pts[0]!;
@@ -169,41 +175,41 @@ function renderKoiFish(
     ? `<animateTransform attributeName="transform" type="rotate" dur="${(wagDur * 1.65).toFixed(2)}s" repeatCount="indefinite" values="16 2.8 2.3;-11 2.8 2.3;16 2.8 2.3"/>`
     : "";
 
-  // Authentic organic dorsal markings (Kohaku / Sanke / Showa patches)
+  // Organic dorsal markings (colors are already escaped by fishVariety caller)
   const markings = isBig
-    ? `<path d="M ${seed % 2 === 0 ? "1.6 -2.6 C 4.2 -2.4 5.8 -0.8 4.4 0.8 C 2.4 1.6 0.6 0.6 1.6 -2.6" : "-0.8 -2.2 C 2.4 -2.8 3.6 -0.2 1.8 1.8 C -0.4 2.4 -2.2 0.2 -0.8 -2.2"} Z" fill="${esc(colors.spot1)}" opacity="0.92"/>` +
+    ? `<path d="M ${seed % 2 === 0 ? "1.6 -2.6 C 4.2 -2.4 5.8 -0.8 4.4 0.8 C 2.4 1.6 0.6 0.6 1.6 -2.6" : "-0.8 -2.2 C 2.4 -2.8 3.6 -0.2 1.8 1.8 C -0.4 2.4 -2.2 0.2 -0.8 -2.2"} Z" fill="${colors.spot1}" opacity="0.92"/>` +
       (isPeak
-        ? `<ellipse cx="-3.4" cy="${seed % 2 === 0 ? "0.7" : "-0.6"}" rx="2.1" ry="1.2" fill="${esc(colors.spot1)}" opacity="0.88"/>` +
-          `<circle cx="5.8" cy="0" r="1.2" fill="${esc(colors.spot1)}" opacity="0.84"/>`
+        ? `<ellipse cx="-3.4" cy="${seed % 2 === 0 ? "0.7" : "-0.6"}" rx="2.1" ry="1.2" fill="${colors.spot1}" opacity="0.88"/>` +
+          `<circle cx="5.8" cy="0" r="1.2" fill="${colors.spot1}" opacity="0.84"/>`
         : "") +
       (colors.spot2 && isPeak
-        ? `<ellipse cx="${seed % 3 === 0 ? "0.2" : "-1.8"}" cy="${seed % 2 === 0 ? "-1.3" : "1.1"}" rx="1.4" ry="0.9" fill="${esc(colors.spot2)}" opacity="0.86"/>` +
-          `<circle cx="3.1" cy="${seed % 2 === 0 ? "1.2" : "-1.1"}" r="0.85" fill="${esc(colors.spot2)}" opacity="0.82"/>`
+        ? `<ellipse cx="${seed % 3 === 0 ? "0.2" : "-1.8"}" cy="${seed % 2 === 0 ? "-1.3" : "1.1"}" rx="1.4" ry="0.9" fill="${colors.spot2}" opacity="0.86"/>` +
+          `<circle cx="3.1" cy="${seed % 2 === 0 ? "1.2" : "-1.1"}" r="0.85" fill="${colors.spot2}" opacity="0.82"/>`
         : "")
-    : `<ellipse cx="1.2" cy="0" rx="2.1" ry="1.05" fill="${esc(colors.spot1)}" opacity="0.55"/>`;
+    : `<ellipse cx="1.2" cy="0" rx="2.1" ry="1.05" fill="${colors.spot1}" opacity="0.55"/>`;
 
   // Delicate fin ray lines on bigger koi for tactile realism
   const finRays = isBig
-    ? `<path d="M -6.2 0 L -12.4 -2.4 M -6.2 0 L -11.8 0 M -6.2 0 L -12.4 2.4" stroke="${esc(colors.bodyShade)}" stroke-opacity="0.32" stroke-width="0.35"/>`
+    ? `<path d="M -6.2 0 L -12.4 -2.4 M -6.2 0 L -11.8 0 M -6.2 0 L -12.4 2.4" stroke="${colors.bodyShade}" stroke-opacity="0.32" stroke-width="0.35"/>`
     : "";
   const pectRaysL = isBig
-    ? `<path d="M 2.6 -2.2 L -1.2 -6 M 2 -2.4 L -2.4 -4.5" stroke="${esc(colors.bodyShade)}" stroke-opacity="0.28" stroke-width="0.3"/>`
+    ? `<path d="M 2.6 -2.2 L -1.2 -6 M 2 -2.4 L -2.4 -4.5" stroke="${colors.bodyShade}" stroke-opacity="0.28" stroke-width="0.3"/>`
     : "";
   const pectRaysR = isBig
-    ? `<path d="M 2.6 2.2 L -1.2 6 M 2 2.4 L -2.4 4.5" stroke="${esc(colors.bodyShade)}" stroke-opacity="0.28" stroke-width="0.3"/>`
+    ? `<path d="M 2.6 2.2 L -1.2 6 M 2 2.4 L -2.4 4.5" stroke="${colors.bodyShade}" stroke-opacity="0.28" stroke-width="0.3"/>`
     : "";
 
   const pelvic = isBig
-    ? `<path d="M -1.5 -2.2 C -2.8 -4.4 -4.6 -4.3 -4.2 -2.1 Z" fill="${esc(colors.fin)}" opacity="0.62"/>` +
-      `<path d="M -1.5 2.2 C -2.8 4.4 -4.6 4.3 -4.2 2.1 Z" fill="${esc(colors.fin)}" opacity="0.62"/>`
+    ? `<path d="M -1.5 -2.2 C -2.8 -4.4 -4.6 -4.3 -4.2 -2.1 Z" fill="${colors.fin}" opacity="0.62"/>` +
+      `<path d="M -1.5 2.2 C -2.8 4.4 -4.6 4.3 -4.2 2.1 Z" fill="${colors.fin}" opacity="0.62"/>`
     : "";
 
   const barbels = isPeak
-    ? `<path d="M 9.1 -1.5 Q 11.4 -2.9 12.6 -1.8 M 9.1 1.5 Q 11.4 2.9 12.6 1.8" fill="none" stroke="${esc(colors.fin)}" stroke-width="0.55" stroke-linecap="round" opacity="0.86"/>`
+    ? `<path d="M 9.1 -1.5 Q 11.4 -2.9 12.6 -1.8 M 9.1 1.5 Q 11.4 2.9 12.6 1.8" fill="none" stroke="${colors.fin}" stroke-width="0.55" stroke-linecap="round" opacity="0.86"/>`
     : "";
 
   const dorsalFin = isBig
-    ? `<path d="M 4.2 0 C 1.8 -0.85 -1.6 -0.85 -4.8 0 C -1.6 0.6 1.8 0.6 4.2 0 Z" fill="${esc(colors.fin)}" opacity="0.46"/>`
+    ? `<path d="M 4.2 0 C 1.8 -0.85 -1.6 -0.85 -4.8 0 C -1.6 0.6 1.8 0.6 4.2 0 Z" fill="${colors.fin}" opacity="0.46"/>`
     : "";
 
   const fishBody =
@@ -211,17 +217,17 @@ function renderKoiFish(
     `<ellipse cx="0.6" cy="3.6" rx="9.4" ry="3.4" fill="#01090c" opacity="0.32"/>` +
     pelvic +
     // Translucent ribbon pectoral fins with ray detail
-    `<g><path d="M 3.2 -2.1 C 2.1 -8.0 -2.8 -8.2 -3.7 -3.4 C -1.7 -2.1 1.1 -1.8 3.2 -2.1 Z" fill="${esc(colors.fin)}" opacity="0.78"/>${pectRaysL}${finAnimL}</g>` +
-    `<g><path d="M 3.2 2.1 C 2.1 8.0 -2.8 8.2 -3.7 3.4 C -1.7 2.1 1.1 1.8 3.2 2.1 Z" fill="${esc(colors.fin)}" opacity="0.78"/>${pectRaysR}${finAnimR}</g>` +
+    `<g><path d="M 3.2 -2.1 C 2.1 -8.0 -2.8 -8.2 -3.7 -3.4 C -1.7 -2.1 1.1 -1.8 3.2 -2.1 Z" fill="${colors.fin}" opacity="0.78"/>${pectRaysL}${finAnimL}</g>` +
+    `<g><path d="M 3.2 2.1 C 2.1 8.0 -2.8 8.2 -3.7 3.4 C -1.7 2.1 1.1 1.8 3.2 2.1 Z" fill="${colors.fin}" opacity="0.78"/>${pectRaysR}${finAnimR}</g>` +
     // Forked flowing caudal tail fin with organic wave
-    `<g><path d="M -5.6 0 C -8.8 -1.4 -12 -5.1 -14.2 -4.0 C -12.4 -1.4 -12.4 1.4 -14.2 4.0 C -12 5.1 -8.8 1.4 -5.6 0 Z" fill="${esc(colors.fin)}" opacity="0.88"/>${finRays}${tailAnim}</g>` +
+    `<g><path d="M -5.6 0 C -8.8 -1.4 -12 -5.1 -14.2 -4.0 C -12.4 -1.4 -12.4 1.4 -14.2 4.0 C -12 5.1 -8.8 1.4 -5.6 0 Z" fill="${colors.fin}" opacity="0.88"/>${finRays}${tailAnim}</g>` +
     // Sculpted anatomical Koi body + subtle flank belly shading
-    `<path d="M 9.8 0 C 9.0 -3.4 4.2 -4.5 -1.2 -3.3 C -4.8 -2.5 -6.9 -1.1 -7.8 0 C -6.9 1.1 -4.8 2.5 -1.2 3.3 C 4.2 4.5 9.0 3.4 9.8 0 Z" fill="${esc(colors.body)}" stroke="${esc(colors.bodyShade)}" stroke-opacity="0.48" stroke-width="0.45"/>` +
-    `<path d="M 8.6 1.2 C 6.2 3.6 1.4 3.9 -3.2 2.5 C -1.2 2.1 4.8 2.4 8.6 1.2 Z" fill="${esc(colors.bodyShade)}" opacity="0.22"/>` +
+    `<path d="M 9.8 0 C 9.0 -3.4 4.2 -4.5 -1.2 -3.3 C -4.8 -2.5 -6.9 -1.1 -7.8 0 C -6.9 1.1 -4.8 2.5 -1.2 3.3 C 4.2 4.5 9.0 3.4 9.8 0 Z" fill="${colors.body}" stroke="${colors.bodyShade}" stroke-opacity="0.48" stroke-width="0.45"/>` +
+    `<path d="M 8.6 1.2 C 6.2 3.6 1.4 3.9 -3.2 2.5 C -1.2 2.1 4.8 2.4 8.6 1.2 Z" fill="${colors.bodyShade}" opacity="0.22"/>` +
     markings +
     dorsalFin +
     // Curved gill arches
-    `<path d="M 4.9 -2.5 Q 3.8 -1.2 4.2 0 Q 3.8 1.2 4.9 2.5" fill="none" stroke="${esc(colors.bodyShade)}" stroke-opacity="0.3" stroke-width="0.5"/>` +
+    `<path d="M 4.9 -2.5 Q 3.8 -1.2 4.2 0 Q 3.8 1.2 4.9 2.5" fill="none" stroke="${colors.bodyShade}" stroke-opacity="0.3" stroke-width="0.5"/>` +
     // Specular sunlit dorsal highlight
     `<path d="M 7.2 -0.2 C 4.2 -1.2 -1.4 -1.0 -5.4 -0.1" fill="none" stroke="#ffffff" stroke-opacity="${isBig ? "0.56" : "0.38"}" stroke-width="0.85" stroke-linecap="round"/>` +
     barbels +

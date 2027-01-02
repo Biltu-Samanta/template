@@ -584,6 +584,24 @@ export function compileReadmeLinkBadges(links: ReadmeLinkEntry[]): string {
   return `<p align="center">\n${valid.join("\n")}\n</p>\n`;
 }
 
+export interface SceneReadmeOptions {
+  /** Render from a server-stored Studio draft ID so unpublished edits appear immediately. */
+  draftId?: string;
+  /** Cache-busting revision token appended to /api/render URLs. */
+  version?: number | string;
+  /** Relative SVG filename (e.g. "my-skin.svg") for zero-hosting GitHub repo embeds. */
+  staticSvgFile?: string;
+}
+
+export function toSvgFileName(skinName: string): string {
+  const base = skinName
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+  return `${base || "gitskin"}.svg`;
+}
+
 /**
  * Shared README.md compiler for v2 scene documents (banner + clickable custom links strip).
  */
@@ -593,11 +611,24 @@ export function compileSceneReadme(
   originUrl: string,
   skinName: string,
   slug: string,
+  options?: SceneReadmeOptions,
 ): string {
   const cleanOrigin = originUrl.replace(/\/+$/, "");
   const u = encodeURIComponent(username.trim().replace(/^@/, "") || "Biltu-Samanta");
-  const s = encodeURIComponent(slug);
-  const banner = `<p align="center">\n  <a href="https://github.com/${u}">\n    <img src="${cleanOrigin}/api/render?slug=${s}&username=${u}&block=scene" width="100%" alt="${esc(skinName)}" />\n  </a>\n</p>\n`;
+  const vPart = options?.version !== undefined && options.version !== "" ? `&v=${encodeURIComponent(String(options.version))}` : "";
+
+  let imgSrc: string;
+  if (options?.staticSvgFile) {
+    const safeFile = options.staticSvgFile.replace(/^\.?\//, "").replace(/[^a-zA-Z0-9._-]/g, "-") || "gitskin.svg";
+    imgSrc = `./${safeFile}`;
+  } else if (options?.draftId) {
+    imgSrc = `${cleanOrigin}/api/render?draft=${encodeURIComponent(options.draftId)}&username=${u}&block=scene${vPart}`;
+  } else {
+    const s = encodeURIComponent(slug);
+    imgSrc = `${cleanOrigin}/api/render?slug=${s}&username=${u}&block=scene${vPart}`;
+  }
+
+  const banner = `<p align="center">\n  <a href="https://github.com/${u}">\n    <img src="${imgSrc}" width="100%" alt="${esc(skinName)}" />\n  </a>\n</p>\n`;
 
   const linkNodes = scene.nodes
     .filter((n): n is LinkNode => n.type === "link" && n.visible)

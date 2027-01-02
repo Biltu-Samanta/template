@@ -1,4 +1,3 @@
-import { validCanvasDimension } from "./template-customization";
 "use client";
 
 import { useState } from "react";
@@ -13,7 +12,9 @@ import {
   ChevronRight,
   ExternalLink,
   ImagePlus,
+  MousePointerClick,
   Shuffle,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   Zap,
@@ -59,7 +60,6 @@ import {
 import { TECH_LOGOS, getTechLogo, renderTechLogoSvg } from "@/lib/tech-logos";
 import { FontPicker } from "./FontPicker";
 import {
-  CANVAS_SIZES,
   GRADIENT_PRESETS,
   PRO_COLORS,
   SPEED_PRESETS,
@@ -112,6 +112,7 @@ interface Props {
   onUpdateNode: (patch: Partial<SceneNode>) => void;
   onUpdateCanvas: (patch: Partial<SceneCanvasConfig>) => void;
   onDeleteNode: () => void;
+  onOpenCanvasSettings?: () => void;
 }
 
 const ANIM_CARDS: { value: AnimationPreset; label: string; hint: string }[] = [
@@ -201,7 +202,7 @@ function SwatchRow({
   );
 }
 
-function GradientPicker({
+export function GradientPicker({
   fill,
   onChange,
   allowNone = true,
@@ -292,8 +293,8 @@ export function ProInspector({
   activeTab,
   onTabChange,
   onUpdateNode,
-  onUpdateCanvas,
   onDeleteNode,
+  onOpenCanvasSettings,
 }: Props) {
   const [showAdvancedAnim, setShowAdvancedAnim] = useState(false);
   const [uploadError, setUploadError] = useState("");
@@ -330,121 +331,38 @@ export function ProInspector({
     }
   }
 
-  // When nothing is selected: Clean Canvas & Theme Studio!
+  // Right panel only displays properties of the currently selected item or object.
   if (!node) {
     return (
-      <aside className="flex h-full w-[308px] shrink-0 flex-col border-l border-border bg-card">
+      <aside className="flex h-full w-full shrink-0 flex-col border-l border-border bg-card">
         <div className="border-b border-border px-4 py-3.5">
           <div className="flex items-center gap-2 text-sm font-bold text-foreground">
             <Sparkles className="h-4 w-4 text-primary" />
-            Canvas &amp; Theme
+            Object Properties
           </div>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
-            Click any element to customize it, or style the entire skin here.
+            Inspect and edit the selected canvas item.
           </p>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 space-y-5">
-          <Section title="Custom Canvas Size">
-            <div className="grid grid-cols-2 gap-2">
-              {(["width", "height"] as const).map((dimension) => <label key={dimension} className="text-xs text-muted-foreground">{dimension}
-                <input aria-label={`Canvas ${dimension}`} type="number" min={100} max={4000} value={canvas[dimension]} onChange={(event) => { const value = Number(event.target.value); if (validCanvasDimension(value)) onUpdateCanvas({ [dimension]: Math.round(value) }); }} className="mt-1 w-full rounded-md border border-border p-2 text-foreground"/>
-              </label>)}
-            </div>
-          </Section>
-          <Section title="Canvas Size Preset">
-            <div className="grid grid-cols-3 gap-1.5">
-              {CANVAS_SIZES.map((cs) => (
-                <button
-                  key={cs.label}
-                  onClick={() => onUpdateCanvas({ width: cs.w, height: cs.h })}
-                  className={`rounded-xl border px-2 py-2 text-center transition cursor-pointer ${
-                    canvas.height === cs.h
-                      ? "border-primary/50 bg-primary/15 text-primary"
-                      : "border-border bg-card text-foreground hover:border-border"
-                  }`}
-                >
-                  <div className="text-[11px] font-semibold leading-tight">{cs.label}</div>
-                  <div className="mt-0.5 font-mono text-[9px] text-muted-foreground">{cs.w}×{cs.h}</div>
-                </button>
-              ))}
-            </div>
-          </Section>
-
-          <Section title="Background Style">
-            <GradientPicker
-              fill={canvas.background}
-              allowNone={false}
-              onChange={(background) => onUpdateCanvas({ background })}
-            />
-          </Section>
-
-          <Section title="Global Animation Speed">
-            <div className="grid grid-cols-4 gap-1.5">
-              {[
-                ["0.5×", 0.5],
-                ["1×", 1],
-                ["1.5×", 1.5],
-                ["2×", 2],
-              ].map(([lbl, v]) => (
-                <button
-                  key={lbl}
-                  onClick={() => onUpdateCanvas({ globalAnimationSpeed: Number(v) })}
-                  className={`rounded-lg border py-1.5 font-mono text-xs font-semibold cursor-pointer ${
-                    Math.abs(canvas.globalAnimationSpeed - Number(v)) < 0.05
-                      ? "border-primary/60 bg-primary/15 text-primary"
-                      : "border-border bg-card text-foreground"
-                  }`}
-                >
-                  {lbl}
-                </button>
-              ))}
-            </div>
-            <input
-              type="range"
-              min={0.25}
-              max={3}
-              step={0.05}
-              value={canvas.globalAnimationSpeed}
-              onChange={(e) => onUpdateCanvas({ globalAnimationSpeed: Number(e.target.value) })}
-              className="w-full accent-primary"
-            />
-          </Section>
-
-          <Section title="Surface Texture">
-            <label className="flex items-center justify-between rounded-xl border border-border bg-card px-3 py-2.5 text-xs text-foreground cursor-pointer">
-              <span>Subtle Micro-Grid</span>
-              <input
-                type="checkbox"
-                checked={canvas.showGrid}
-                onChange={(e) => onUpdateCanvas({ showGrid: e.target.checked })}
-                className="h-4 w-4 accent-primary"
-              />
-            </label>
-            <label className="flex items-center justify-between rounded-xl border border-border bg-card px-3 py-2.5 text-xs text-foreground cursor-pointer">
-              <span>CRT Scanlines</span>
-              <input
-                type="checkbox"
-                checked={canvas.showScanlines}
-                onChange={(e) => onUpdateCanvas({ showScanlines: e.target.checked })}
-                className="h-4 w-4 accent-primary"
-              />
-            </label>
-            <div className="space-y-1 pt-1">
-              <div className="flex justify-between text-[11px] text-muted-foreground">
-                <span>Corner Radius</span>
-                <span className="font-mono">{canvas.borderRadius}px</span>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={36}
-                value={canvas.borderRadius}
-                onChange={(e) => onUpdateCanvas({ borderRadius: Number(e.target.value) })}
-                className="w-full accent-primary"
-              />
-            </div>
-          </Section>
+        <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
+          <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-dashed border-border bg-muted/50 text-primary">
+            <MousePointerClick className="h-5 w-5" />
+          </div>
+          <div className="text-sm font-semibold text-foreground">No element selected</div>
+          <p className="mt-1 max-w-[220px] text-[11.5px] leading-relaxed text-muted-foreground">
+            Click any item on the canvas or in the <b className="text-foreground">Layers</b> panel to edit its design, motion, and position here.
+          </p>
+          {onOpenCanvasSettings && (
+            <button
+              type="button"
+              onClick={onOpenCanvasSettings}
+              className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-3.5 py-1.5 text-[11px] font-semibold text-foreground transition hover:border-primary/50 hover:text-primary cursor-pointer"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              Canvas &amp; Theme
+            </button>
+          )}
         </div>
       </aside>
     );

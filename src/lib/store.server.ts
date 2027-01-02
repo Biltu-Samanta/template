@@ -13,21 +13,38 @@ interface StudioStore {
   orders: OrderRecord[];
   drafts: Map<string, DraftRecord>;
   favorites: FavoritesState;
+  knownSeedIds?: Set<string>;
 }
 
 const globalForStore = globalThis as typeof globalThis & { __gitskinStore?: StudioStore };
 
 function getStore(): StudioStore {
+  const seeds = getSeedSkins();
   if (!globalForStore.__gitskinStore) {
     globalForStore.__gitskinStore = {
-      skins: getSeedSkins().map((skin) => ({ ...skin })),
+      skins: seeds.map((skin) => ({ ...skin })),
       orders: [],
       drafts: new Map(),
       favorites: {
         folders: [DEFAULT_FAVORITE_FOLDER],
         items: [],
       },
+      knownSeedIds: new Set(seeds.map((skin) => skin.id)),
     };
+  } else {
+    const store = globalForStore.__gitskinStore;
+    if (!store.knownSeedIds) {
+      store.knownSeedIds = new Set(store.skins.map((s) => s.id));
+    }
+    // Sync newly added seed skins into an existing HMR store without overwriting user edits or re-adding deleted skins
+    const existingIds = new Set(store.skins.map((s) => s.id));
+    const missing = seeds.filter(
+      (seed) => !existingIds.has(seed.id) && !store.knownSeedIds!.has(seed.id),
+    );
+    if (missing.length > 0) {
+      store.skins = [...missing.map((skin) => ({ ...skin })), ...store.skins];
+      for (const seed of missing) store.knownSeedIds.add(seed.id);
+    }
   }
   if (!globalForStore.__gitskinStore.favorites) {
     globalForStore.__gitskinStore.favorites = {

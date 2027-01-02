@@ -30,8 +30,11 @@ interface CommitCell {
   cy: number;
 }
 
+const ESC_RE = /[&<>"']/;
 function esc(value: unknown): string {
-  return String(value ?? "")
+  const s = String(value ?? "");
+  if (!ESC_RE.test(s)) return s;
+  return s
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -304,24 +307,33 @@ function renderCommitGrid(
 ): string {
   const dimFloor = opts?.dimFloor ?? 0.07;
   const baseScale = opts?.baseScale ?? 1;
-  const flashColor = opts?.flashColor ?? "#ffffff";
-  const afterFlashColor = opts?.afterFlashColor ?? "#fbbf24";
+  const flashColor = esc(opts?.flashColor ?? "#ffffff");
+  const afterFlashColor = esc(opts?.afterFlashColor ?? "#fbbf24");
+  const safeEmpty = esc(emptyCell);
+  const safePrimary = esc(primary);
+  const safeSecondary = esc(secondary);
+  const safeTertiary = esc(tertiary);
+  const cellStr = num(cell);
+  const durStr = dur.toFixed(2);
+  const dimFloorStr = dimFloor.toFixed(2);
   const mode = opts?.mode ?? "clear";
   const out: string[] = [];
 
   for (let c = 0; c < weeks.length; c++) {
     const wk = weeks[c] || [];
-    for (let r = 0; r < Math.min(7, wk.length); r++) {
+    const xStr = num(gx0 + c * step);
+    const maxR = Math.min(7, wk.length);
+    for (let r = 0; r < maxR; r++) {
       const lvl = wk[r]?.level ?? 0;
-      const x = gx0 + c * step;
-      const y = gy0 + r * step;
+      const yStr = num(gy0 + r * step);
       out.push(
-        `<rect x="${num(x)}" y="${num(y)}" width="${num(cell)}" height="${num(cell)}" rx="3" fill="${esc(emptyCell)}"/>`,
+        `<rect x="${xStr}" y="${yStr}" width="${cellStr}" height="${cellStr}" rx="3" fill="${safeEmpty}"/>`,
       );
       if (lvl === 0) continue;
 
-      const { fill, opacity } = commitColor(lvl, primary, secondary, tertiary);
+      const { fill, opacity } = commitColor(lvl, safePrimary, safeSecondary, safeTertiary);
       const op = opacity * baseScale;
+      const opStr = op.toFixed(2);
       const key = `${c},${r}`;
       const hitT = hitTimes.get(key);
 
@@ -334,18 +346,18 @@ function renderCommitGrid(
 
         const opAnim =
           mode === "pulse"
-            ? `<animate attributeName="opacity" dur="${dur.toFixed(2)}s" repeatCount="indefinite" keyTimes="${kts}" values="${op.toFixed(2)};${op.toFixed(2)};1;1;${op.toFixed(2)};${op.toFixed(2)};${op.toFixed(2)}"/>`
-            : `<animate attributeName="opacity" dur="${dur.toFixed(2)}s" repeatCount="indefinite" keyTimes="${kts}" values="${op.toFixed(2)};${op.toFixed(2)};1;0.85;${dimFloor.toFixed(2)};${dimFloor.toFixed(2)};${op.toFixed(2)}"/>`;
+            ? `<animate attributeName="opacity" dur="${durStr}s" repeatCount="indefinite" keyTimes="${kts}" values="${opStr};${opStr};1;1;${opStr};${opStr};${opStr}"/>`
+            : `<animate attributeName="opacity" dur="${durStr}s" repeatCount="indefinite" keyTimes="${kts}" values="${opStr};${opStr};1;0.85;${dimFloorStr};${dimFloorStr};${opStr}"/>`;
         const fillAnim =
           mode === "pulse"
-            ? `<animate attributeName="fill" dur="${dur.toFixed(2)}s" repeatCount="indefinite" keyTimes="${kts}" values="${esc(fill)};${esc(fill)};${esc(flashColor)};${esc(afterFlashColor)};${esc(fill)};${esc(fill)};${esc(fill)}"/>`
-            : `<animate attributeName="fill" dur="${dur.toFixed(2)}s" repeatCount="indefinite" keyTimes="${kts}" values="${esc(fill)};${esc(fill)};${esc(flashColor)};${esc(afterFlashColor)};${esc(emptyCell)};${esc(emptyCell)};${esc(fill)}"/>`;
+            ? `<animate attributeName="fill" dur="${durStr}s" repeatCount="indefinite" keyTimes="${kts}" values="${fill};${fill};${flashColor};${afterFlashColor};${fill};${fill};${fill}"/>`
+            : `<animate attributeName="fill" dur="${durStr}s" repeatCount="indefinite" keyTimes="${kts}" values="${fill};${fill};${flashColor};${afterFlashColor};${safeEmpty};${safeEmpty};${fill}"/>`;
         out.push(
-          `<rect data-commit-cell="${key}" data-hit-time="${t0.toFixed(4)}" x="${num(x)}" y="${num(y)}" width="${num(cell)}" height="${num(cell)}" rx="3" fill="${esc(fill)}" opacity="${op.toFixed(2)}">${opAnim}${fillAnim}</rect>`,
+          `<rect data-commit-cell="${key}" data-hit-time="${t0.toFixed(4)}" x="${xStr}" y="${yStr}" width="${cellStr}" height="${cellStr}" rx="3" fill="${fill}" opacity="${opStr}">${opAnim}${fillAnim}</rect>`,
         );
       } else {
         out.push(
-          `<rect data-commit-cell="${key}" x="${num(x)}" y="${num(y)}" width="${num(cell)}" height="${num(cell)}" rx="3" fill="${esc(fill)}" opacity="${op.toFixed(2)}"/>`,
+          `<rect data-commit-cell="${key}" x="${xStr}" y="${yStr}" width="${cellStr}" height="${cellStr}" rx="3" fill="${fill}" opacity="${opStr}"/>`,
         );
       }
     }

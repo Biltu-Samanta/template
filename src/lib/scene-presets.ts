@@ -19,6 +19,14 @@ import {
   buildTravelPassport,
   buildVintagePostcard,
 } from "./artifact-presets";
+import {
+  buildContactSheet35,
+  buildDieterBraun,
+  buildGithubPaper,
+  buildGraphiteReadme,
+  buildMorningBroadsheet,
+  buildYamanoteLine,
+} from "./real-inspired-presets";
 
 const MONO = (FONT_OPTIONS[0]?.value ?? "monospace");
 const SANS = (FONT_OPTIONS[1]?.value ?? "monospace");
@@ -26,6 +34,12 @@ const SERIF = (FONT_OPTIONS[5]?.value ?? "monospace");
 const IMPACT = (FONT_OPTIONS[6]?.value ?? "monospace");
 
 export type PresetKey =
+  | "dieter-braun"
+  | "graphite-readme"
+  | "morning-broadsheet"
+  | "yamanote-line"
+  | "contact-sheet-35"
+  | "github-paper"
   | "cyber-console"
   | "aurora-studio"
   | "pcb-hardware"
@@ -610,6 +624,12 @@ function buildSwissPortfolio(): SceneDocument {
 }
 
 export function buildAtomicPreset(presetKey: PresetKey): SceneDocument {
+  if (presetKey === "dieter-braun") return buildDieterBraun();
+  if (presetKey === "graphite-readme") return buildGraphiteReadme();
+  if (presetKey === "morning-broadsheet") return buildMorningBroadsheet();
+  if (presetKey === "yamanote-line") return buildYamanoteLine();
+  if (presetKey === "contact-sheet-35") return buildContactSheet35();
+  if (presetKey === "github-paper") return buildGithubPaper();
   if (presetKey === "bauhaus-poster") return buildBauhausPoster();
   if (presetKey === "architect-blueprint") return buildArchitectBlueprint();
   if (presetKey === "botanical-journal") return buildBotanicalJournal();

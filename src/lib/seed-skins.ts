@@ -301,6 +301,71 @@ export function getSeedSkins(): SkinRecord[] {
   const now = "2027-01-01T00:00:00.000Z";
   return [
     ...([
+      [
+        "dieter-braun",
+        "Braun Spec Sheet",
+        "Dieter Rams inspired warm aluminum specification sheet with hairline rules and a single signal-orange accent.",
+        "Minimal",
+        true,
+      ],
+      [
+        "graphite-readme",
+        "Graphite Issue",
+        "Clean neutral-carbon engineering profile modeled after Linear & Vercel with hairline borders and zero neon glow.",
+        "Studio",
+        true,
+      ],
+      [
+        "morning-broadsheet",
+        "Morning Edition",
+        "Editorial print broadsheet set in Playfair & Instrument Serif with newsprint ground and vertical-ruled metrics.",
+        "Minimal",
+        true,
+      ],
+      [
+        "yamanote-line",
+        "Tokyo Rail Sign",
+        "JR East & Vignelli inspired transit wayfinding plate with station roundel, line stripes, and crisp platform cards.",
+        "Custom",
+        false,
+      ],
+      [
+        "contact-sheet-35",
+        "35mm Contact Sheet",
+        "Analog darkroom contact sheet featuring film sprocket strips, grease-pencil frame numbers, and archival captions.",
+        "Custom",
+        false,
+      ],
+      [
+        "github-paper",
+        "README Classic",
+        "Native GitHub light-mode profile layout with honest typography, generous whitespace, and classic blue links.",
+        "Minimal",
+        false,
+      ],
+    ] as const).map(([slug, name, tagline, category, featured]): SkinRecord => {
+      const scene = buildAtomicPreset(slug);
+      return {
+        id: `skin-${slug}`,
+        slug,
+        name,
+        tagline,
+        category,
+        priceCents: 0,
+        status: "published",
+        featured,
+        authorName: "GitSkin Studio",
+        authorId: "seed-admin",
+        salesCount: 0,
+        layoutMode: "free",
+        theme: MINIMAL_THEME,
+        blocks: cloneBlocks(),
+        scene,
+        createdAt: now,
+        updatedAt: now,
+      };
+    }),
+    ...([
       ["bauhaus-poster", "Bauhaus Poster", "Geometric primary-color poster with bold typography and a sculptural contribution skyline.", "Minimal"],
       ["architect-blueprint", "Architect Blueprint", "A technical drawing sheet with drafting grid, live project plans and an isometric contribution study.", "Hardware"],
       ["botanical-journal", "Botanical Journal", "A calm field journal with botanical leaves, sage paper, serif notes and a growing contribution garden.", "Minimal"],

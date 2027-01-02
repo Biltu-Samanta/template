@@ -71,12 +71,12 @@ export interface ThemeShuffle {
 }
 
 export const SIMPLE_THEMES: ThemeShuffle[] = [
-  { id: "cyber", name: "Cyber Mint", bg1: "#0c1d19", bg2: "#090f16", accent: "#34d399", accent2: "#38bdf8", ink: "#e6edf3", muted: "#9fb1ad", card: "#0b1516" },
-  { id: "aurora", name: "Aurora Glass", bg1: "#131738", bg2: "#0b1120", accent: "#22d3ee", accent2: "#c084fc", ink: "#f1f5f9", muted: "#94a3b8", card: "#10172b" },
-  { id: "warm", name: "Warm Film", bg1: "#1f1b18", bg2: "#14110f", accent: "#f59e0b", accent2: "#6ee7b7", ink: "#fafaf9", muted: "#d6d3d1", card: "#292524" },
-  { id: "paper", name: "Clean Paper", bg1: "#f6f1e7", bg2: "#ede6d6", accent: "#c81e1e", accent2: "#18181b", ink: "#18181b", muted: "#52525b", card: "#fffdf8" },
-  { id: "coral", name: "Sunset Coral", bg1: "#1f121e", bg2: "#0f0d16", accent: "#fb7185", accent2: "#fbbf24", ink: "#fdf2f8", muted: "#cbd5e1", card: "#221524" },
-  { id: "gold", name: "Midnight Gold", bg1: "#0f172a", bg2: "#0b1220", accent: "#d4af37", accent2: "#38bdf8", ink: "#fef3c7", muted: "#94a3b8", card: "#162138" },
+  { id: "braun", name: "Braun Aluminum", bg1: "#eceae4", bg2: "#e4e0d8", accent: "#d9480f", accent2: "#1a1a18", ink: "#1a1a18", muted: "#5f5c55", card: "#f5f3ee" },
+  { id: "graphite", name: "Graphite Dark", bg1: "#09090b", bg2: "#0d0d10", accent: "#3b82f6", accent2: "#a1a1aa", ink: "#fafafa", muted: "#a1a1aa", card: "#111113" },
+  { id: "newsprint", name: "Newsprint", bg1: "#f4f0e6", bg2: "#ede8dc", accent: "#991b1b", accent2: "#141413", ink: "#141413", muted: "#57534e", card: "#faf7f0" },
+  { id: "github", name: "GitHub Light", bg1: "#ffffff", bg2: "#f6f8fa", accent: "#0969da", accent2: "#1a7f37", ink: "#1f2328", muted: "#656d76", card: "#f6f8fa" },
+  { id: "darkroom", name: "Darkroom 35mm", bg1: "#121212", bg2: "#171716", accent: "#e08a1e", accent2: "#a8a29e", ink: "#f0ede6", muted: "#9a958b", card: "#191918" },
+  { id: "tokyo", name: "Tokyo Rail", bg1: "#fafaf7", bg2: "#f2f2ec", accent: "#7cb342", accent2: "#0277bd", ink: "#111110", muted: "#52524f", card: "#f2f2ec" },
 ];
 
 interface Props {

@@ -20,7 +20,7 @@ import { fetchGitHubProfile } from './github.server';
 import { compileSceneSvg } from './scene-compiler';
 import { compileBlockSvg, compileFullSkinSvg } from './svg-compiler';
 import type { SkinRecord, OrderRecord } from '@/types/skin';
-import { DEFAULT_FAVORITE_FOLDER, type FavoriteItem } from '@/types/scene';
+import { DEFAULT_FAVORITE_FOLDER, type FavoriteItem, type SceneDocument } from '@/types/scene';
 
 const skinInput = z.object({
   id: z.string().optional(),
@@ -62,9 +62,26 @@ export async function handleStudioApi(request: Request) {
     }
 
     if (kind === 'render' && request.method === 'GET') {
+      const draftId = url.searchParams.get('draft')?.trim();
+      const stats = await fetchGitHubProfile(url.searchParams.get('username') ?? 'Biltu-Samanta');
+      if (draftId) {
+        const draft = await getDraft(draftId);
+        if (!draft) return json({ error: 'Draft not found' }, 404);
+        const rawScene = draft.scene as Partial<SceneDocument>;
+        if (!rawScene || rawScene.version !== 2 || !rawScene.canvas || !Array.isArray(rawScene.nodes)) {
+          return json({ error: 'Draft scene is invalid' }, 400);
+        }
+        const svg = compileSceneSvg(rawScene as SceneDocument, stats, { title: draft.name });
+        return new Response(svg, {
+          headers: {
+            'Content-Type': 'image/svg+xml; charset=utf-8',
+            'Cache-Control': 'no-store',
+            'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data: https:; sandbox",
+          },
+        });
+      }
       const skin = await getSkin(url.searchParams.get('slug') ?? 'cyber-console');
       if (!skin) return json({ error: 'Skin not found' }, 404);
-      const stats = await fetchGitHubProfile(url.searchParams.get('username') ?? 'Biltu-Samanta');
       const blockId = url.searchParams.get('block');
       const mode = url.searchParams.get('mode') === 'light' ? 'light' : 'dark';
       const block = skin.blocks.find((b) => b.id === blockId || b.type === blockId);
@@ -77,7 +94,7 @@ export async function handleStudioApi(request: Request) {
       return new Response(svg, {
         headers: {
           'Content-Type': 'image/svg+xml; charset=utf-8',
-          'Cache-Control': 'public, max-age=60',
+          'Cache-Control': url.searchParams.get('v') ? 'public, max-age=300' : 'public, max-age=60',
           'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data: https:; sandbox",
         },
       });
