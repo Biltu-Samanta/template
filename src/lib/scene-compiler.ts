@@ -125,8 +125,12 @@ function renderNodeBody(
   const r = Math.max(0, node.borderRadius);
   const fillRef = resolveFill(id, node.fill, defs);
   const dash = node.borderDashed ? `stroke-dasharray="5 4"` : "";
-  const strokeAttr =
-    node.borderWidth > 0 ? `stroke="${esc(node.borderColor)}" stroke-width="${node.borderWidth}" ${dash}` : "";
+  const borderCol = (node.borderColor || "").trim().toLowerCase();
+  const hasBorderColor = borderCol !== "" && borderCol !== "transparent" && borderCol !== "none";
+  const hasBorder = node.borderWidth > 0 && hasBorderColor;
+  const strokeAttr = hasBorder
+    ? `stroke="${esc(node.borderColor)}" stroke-width="${node.borderWidth}" ${dash}`
+    : "";
 
   let glowFilter = "";
   if (node.shadowGlow > 0) {
@@ -144,7 +148,8 @@ function renderNodeBody(
     if (node.shapeKind === "circle") {
       content = `<ellipse cx="${w / 2}" cy="${h / 2}" rx="${w / 2}" ry="${h / 2}" fill="${fillRef}" ${strokeAttr}/>`;
     } else if (node.shapeKind === "line") {
-      content = `<line x1="0" y1="${h / 2}" x2="${w}" y2="${h / 2}" stroke="${esc(node.borderColor || node.fill.color)}" stroke-width="${Math.max(1, node.borderWidth || 2)}" ${dash} stroke-linecap="round"/>`;
+      const lineStroke = !hasBorderColor ? "none" : esc(node.borderColor || node.fill.color);
+      content = `<line x1="0" y1="${h / 2}" x2="${w}" y2="${h / 2}" stroke="${lineStroke}" stroke-width="${Math.max(1, node.borderWidth || 2)}" ${dash} stroke-linecap="round"/>`;
     } else if (node.shapeKind === "pill") {
       content = `<rect width="${w}" height="${h}" rx="${Math.min(w, h) / 2}" fill="${fillRef}" ${strokeAttr}/>`;
     } else {
@@ -152,7 +157,7 @@ function renderNodeBody(
     }
   } else if (node.type === "text") {
     const bgRect =
-      node.fill.kind !== "none" || node.borderWidth > 0
+      node.fill.kind !== "none" || hasBorder
         ? `<rect width="${w}" height="${h}" rx="${r}" fill="${fillRef}" ${strokeAttr}/>`
         : "";
     let txtFill = esc(node.textColor);
@@ -172,7 +177,7 @@ function renderNodeBody(
     content = `${bgRect}<text text-anchor="${anchor}" fill="${txtFill}" font-family="${esc(node.fontFamily)}" font-size="${node.fontSize}" font-weight="${node.fontWeight}" letter-spacing="${node.letterSpacing}">${tspans}</text>`;
   } else if (node.type === "typing_text") {
     const bgRect =
-      node.fill.kind !== "none" || node.borderWidth > 0
+      node.fill.kind !== "none" || hasBorder
         ? `<rect width="${w}" height="${h}" rx="${r}" fill="${fillRef}" ${strokeAttr}/>`
         : "";
     const roles = (node.roles.length ? node.roles : ["Developer"]).slice(0, 5);
@@ -233,7 +238,15 @@ function renderNodeBody(
     content = `<rect width="${w}" height="${h}" rx="${r}" fill="${fillRef}"/>${imgEl}<rect width="${w}" height="${h}" rx="${r}" fill="none" ${strokeAttr}/>${reticles}`;
   } else if (node.type === "tech_badge") {
     const logo = getTechLogo(node.techId);
-    const sz = Math.max(12, Math.min(node.iconSize || 18, h - 6));
+    const hasBg = node.fill.kind !== "none";
+    const pad = hasBorder || hasBg ? 10 : 2;
+    const maxBoxIcon = Math.max(12, Math.min(w - pad, h - pad));
+    const requested = Math.max(12, node.iconSize || 18);
+    // In logo-only mode, scale the icon up cleanly with the box so resizing grows the logo, not just an empty border
+    const sz =
+      node.displayMode === "logo"
+        ? Math.max(12, Math.min(Math.max(requested, Math.round(maxBoxIcon * 0.82)), maxBoxIcon))
+        : Math.max(12, Math.min(requested, Math.max(12, h - (hasBorder || hasBg ? 6 : 2))));
     const logoStyle = node.logoStyle ?? "brand";
     const logoMotion = node.logoMotion ?? "static";
     const hasCustomIcon = !!node.customIconDataUri;
@@ -401,23 +414,27 @@ function renderNodeBody(
     }
 
     let badgeFinish = "";
-    if (logoStyle === "glossy") {
-      badgeFinish = `<rect width="${w}" height="${Math.max(4, h * 0.5)}" rx="${r}" fill="#ffffff" opacity="0.09"/>`;
-    } else if (logoStyle === "neon") {
-      badgeFinish = `<rect width="${w}" height="${h}" rx="${r}" fill="none" stroke="${esc(accentCol)}" stroke-opacity="0.78" stroke-width="1.5"/>`;
-    } else if (logoStyle === "cyber") {
-      badgeFinish = `<path d="M 0 8 L 0 0 L 8 0 M ${w - 8} 0 L ${w} 0 L ${w} 8 M 0 ${h - 8} L 0 ${h} L 8 ${h} M ${w - 8} ${h} L ${w} ${h} L ${w} ${h - 8}" fill="none" stroke="#22d3ee" stroke-width="1.6"/>`;
-    } else if (logoStyle === "holo") {
-      defs.push(
-        `<linearGradient id="tb-hlb-${id}" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#22d3ee"/><stop offset="50%" stop-color="#a855f7"/><stop offset="100%" stop-color="#f472b6"/></linearGradient>`,
-      );
-      badgeFinish = `<rect width="${w}" height="${h}" rx="${r}" fill="none" stroke="url(#tb-hlb-${id})" stroke-width="1.5"/>`;
-    } else if (logoStyle === "badge3d") {
-      badgeFinish = `<rect x="0" y="${h - 3}" width="${w}" height="3" rx="1.5" fill="#020617" opacity="0.75"/>`;
-    } else if (logoStyle === "pixel") {
-      badgeFinish = `<rect x="1" y="1" width="${w - 2}" height="${h - 2}" rx="2" fill="none" stroke="${esc(accentCol)}" stroke-width="1.5" stroke-dasharray="3 2"/>`;
-    } else if (logoStyle === "glass") {
-      badgeFinish = `<rect width="${w}" height="${h}" rx="${r}" fill="#ffffff" opacity="0.06" stroke="#ffffff" stroke-opacity="0.35" stroke-width="1"/>`;
+    const explicitNoBorder =
+      node.borderWidth <= 0 || borderCol === "" || borderCol === "transparent" || borderCol === "none";
+    if (!explicitNoBorder) {
+      if (logoStyle === "glossy") {
+        badgeFinish = `<rect width="${w}" height="${Math.max(4, h * 0.5)}" rx="${r}" fill="#ffffff" opacity="0.09"/>`;
+      } else if (logoStyle === "neon") {
+        badgeFinish = `<rect width="${w}" height="${h}" rx="${r}" fill="none" stroke="${esc(accentCol)}" stroke-opacity="0.78" stroke-width="1.5"/>`;
+      } else if (logoStyle === "cyber") {
+        badgeFinish = `<path d="M 0 8 L 0 0 L 8 0 M ${w - 8} 0 L ${w} 0 L ${w} 8 M 0 ${h - 8} L 0 ${h} L 8 ${h} M ${w - 8} ${h} L ${w} ${h} L ${w} ${h - 8}" fill="none" stroke="#22d3ee" stroke-width="1.6"/>`;
+      } else if (logoStyle === "holo") {
+        defs.push(
+          `<linearGradient id="tb-hlb-${id}" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#22d3ee"/><stop offset="50%" stop-color="#a855f7"/><stop offset="100%" stop-color="#f472b6"/></linearGradient>`,
+        );
+        badgeFinish = `<rect width="${w}" height="${h}" rx="${r}" fill="none" stroke="url(#tb-hlb-${id})" stroke-width="1.5"/>`;
+      } else if (logoStyle === "badge3d") {
+        badgeFinish = `<rect x="0" y="${h - 3}" width="${w}" height="3" rx="1.5" fill="#020617" opacity="0.75"/>`;
+      } else if (logoStyle === "pixel") {
+        badgeFinish = `<rect x="1" y="1" width="${w - 2}" height="${h - 2}" rx="2" fill="none" stroke="${esc(accentCol)}" stroke-width="1.5" stroke-dasharray="3 2"/>`;
+      } else if (logoStyle === "glass") {
+        badgeFinish = `<rect width="${w}" height="${h}" rx="${r}" fill="#ffffff" opacity="0.06" stroke="#ffffff" stroke-opacity="0.35" stroke-width="1"/>`;
+      }
     }
     content = `<rect width="${w}" height="${h}" rx="${r}" fill="${fillRef}" ${strokeAttr}/>${badgeFinish}${inner}${badgeOverlay}`;
   } else if (node.type === "stat_card") {

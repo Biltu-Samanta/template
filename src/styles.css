@@ -298,7 +298,7 @@
 .ed-center { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; gap: 0; }
 .ed-center > div:first-child { border-bottom: 1px solid var(--border); border-radius: 0; background: var(--card); align-self: stretch; max-width: 100%; height: auto; min-height: 40px; padding: 5px 12px; }
 /* Flat neutral drafting backdrop — zero dot grid, smooth overscroll & panning */
-.ed-stage { position: relative; flex: 1; min-height: 0; overflow: auto; padding: 28px 24px; background-color: var(--stage); overscroll-behavior: contain; }
+.ed-stage { position: relative; flex: 1; min-height: 0; overflow: auto; padding: 28px 24px; background-color: var(--stage); overscroll-behavior: contain; contain: layout style; }
 .ed-stage[data-pan-mode="ready"] { cursor: grab; }
 .ed-stage[data-pan-mode="panning"], .ed-stage[data-pan-mode="panning"] * { cursor: grabbing !important; user-select: none; }
 .ed-stage img { border-radius: 2px; }

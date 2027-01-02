@@ -157,32 +157,71 @@ function SwatchRow({
   value,
   onChange,
   label,
+  allowNone = false,
 }: {
   value: string;
   onChange: (hex: string) => void;
   label?: string;
+  allowNone?: boolean;
 }) {
+  const isTransparent = !value || value.toLowerCase() === "transparent" || value.toLowerCase() === "none";
+  const checkerBg =
+    "repeating-conic-gradient(#d1d5db 0% 25%, #ffffff 0% 50%) 50% / 8px 8px";
   return (
     <div className="space-y-2">
       {label && (
-        <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+        <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
           <span>{label}</span>
-          <label className="relative flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-1.5 py-0.5 font-mono text-[10px] text-foreground">
-            <span
-              className="inline-block h-3.5 w-3.5 rounded-sm border border-border"
-              style={{ background: value }}
-            />
-            <input
-              type="color"
-              value={value.startsWith("#") && value.length >= 7 ? value.slice(0, 7) : "#34d399"}
-              onChange={(e) => onChange(e.target.value)}
-              className="sr-only"
-            />
-            {value}
-          </label>
+          <div className="flex items-center gap-1">
+            {allowNone && (
+              <button
+                type="button"
+                aria-pressed={isTransparent}
+                onClick={() => onChange("transparent")}
+                className={`rounded-md border px-1.5 py-0.5 text-[10px] font-medium cursor-pointer transition ${
+                  isTransparent
+                    ? "border-primary bg-accent text-accent-foreground"
+                    : "border-border bg-card text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                None
+              </button>
+            )}
+            <label className="relative flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-1.5 py-0.5 font-mono text-[10px] text-foreground">
+              <span
+                className="inline-block h-3.5 w-3.5 rounded-sm border border-border"
+                style={{ background: isTransparent ? checkerBg : value }}
+              />
+              <input
+                type="color"
+                value={!isTransparent && value.startsWith("#") && value.length >= 7 ? value.slice(0, 7) : "#34d399"}
+                onChange={(e) => onChange(e.target.value)}
+                className="sr-only"
+              />
+              {isTransparent ? "Transparent" : value}
+            </label>
+          </div>
         </div>
       )}
       <div className="grid grid-cols-8 gap-1.5">
+        {allowNone && (
+          <button
+            type="button"
+            onClick={() => onChange("transparent")}
+            title="No color (transparent)"
+            aria-label="Transparent (no color)"
+            style={{ background: checkerBg }}
+            className={`relative h-6 w-full overflow-hidden rounded-md border transition cursor-pointer ${
+              isTransparent
+                ? "border-primary ring-2 ring-primary/60"
+                : "border-border hover:border-foreground"
+            }`}
+          >
+            <span className="absolute inset-0 flex items-center justify-center">
+              <span className="block h-[1.5px] w-7 -rotate-45 bg-destructive" />
+            </span>
+          </button>
+        )}
         {PRO_COLORS.map((hex) => (
           <button
             key={hex}
@@ -191,7 +230,7 @@ function SwatchRow({
             title={hex}
             style={{ background: hex }}
             className={`h-6 w-full rounded-md border transition cursor-pointer hover:scale-110 ${
-              value.toLowerCase() === hex.toLowerCase()
+              !isTransparent && value.toLowerCase() === hex.toLowerCase()
                 ? "border-border ring-2 ring-primary/70"
                 : "border-border"
             }`}
@@ -802,7 +841,31 @@ export function ProInspector({
                   <div className="grid grid-cols-2 gap-3 pt-1">
                     <div>
                       <div className="flex justify-between text-[11px] text-muted-foreground"><span>Icon Size</span><span className="font-mono">{node.iconSize}px</span></div>
-                      <input type="range" min={12} max={44} value={node.iconSize} onChange={(e) => onUpdateNode({ iconSize: Number(e.target.value) } as Partial<SceneNode>)} className="w-full accent-primary" />
+                      <input
+                        aria-label="Logo icon size"
+                        type="range"
+                        min={12}
+                        max={160}
+                        value={node.iconSize}
+                        onChange={(e) => {
+                          const nextSize = Number(e.target.value);
+                          const bc = (node.borderColor || "").trim().toLowerCase();
+                          const hasVisBorder = node.borderWidth > 0 && bc !== "" && bc !== "transparent" && bc !== "none";
+                          const pad = hasVisBorder || node.fill.kind !== "none" ? 12 : 4;
+                          const nextH =
+                            node.displayMode === "logo"
+                              ? Math.max(24, nextSize + pad)
+                              : Math.max(node.height, nextSize + pad);
+                          const nextW =
+                            node.displayMode === "logo"
+                              ? Math.max(24, nextSize + pad)
+                              : node.displayMode === "both"
+                                ? Math.max(node.width, Math.round(nextSize + node.gap + node.label.length * node.fontSize * 0.65 + 24))
+                                : node.width;
+                          onUpdateNode({ iconSize: nextSize, width: nextW, height: nextH } as Partial<SceneNode>);
+                        }}
+                        className="w-full accent-primary"
+                      />
                     </div>
                     <div>
                       <div className="flex justify-between text-[11px] text-muted-foreground"><span>Gap</span><span className="font-mono">{node.gap}px</span></div>
@@ -1250,17 +1313,142 @@ export function ProInspector({
             )}
 
             <Section title="Border & Glow">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <div className="flex justify-between text-[11px] text-muted-foreground"><span>Radius</span><span className="font-mono">{node.borderRadius}px</span></div>
-                  <input type="range" min={0} max={80} value={node.borderRadius} onChange={(e) => onUpdateNode({ borderRadius: Number(e.target.value) })} className="w-full accent-primary" />
-                </div>
-                <div>
-                  <div className="flex justify-between text-[11px] text-muted-foreground"><span>Glow</span><span className="font-mono">{node.shadowGlow}%</span></div>
-                  <input type="range" min={0} max={100} value={node.shadowGlow} onChange={(e) => onUpdateNode({ shadowGlow: Number(e.target.value) })} className="w-full accent-primary" />
-                </div>
-              </div>
-              <SwatchRow value={node.borderColor} onChange={(borderColor) => onUpdateNode({ borderColor })} label="Border Color" />
+              {(() => {
+                const borderCol = (node.borderColor || "").trim().toLowerCase();
+                const noBorder =
+                  node.borderWidth <= 0 ||
+                  borderCol === "" ||
+                  borderCol === "transparent" ||
+                  borderCol === "none";
+                return (
+                  <div className="space-y-3">
+                    <div className="flex rounded-[5px] border border-border bg-muted p-0.5" role="group" aria-label="Border mode">
+                      <button
+                        type="button"
+                        aria-pressed={!noBorder}
+                        onClick={() =>
+                          onUpdateNode({
+                            borderColor:
+                              borderCol === "" || borderCol === "transparent" || borderCol === "none"
+                                ? "#27272a"
+                                : node.borderColor,
+                            borderWidth: node.borderWidth > 0 ? node.borderWidth : 1,
+                          })
+                        }
+                        className={`flex-1 rounded-[3px] py-1 text-[11px] font-medium cursor-pointer transition ${
+                          !noBorder
+                            ? "bg-card text-foreground shadow-xs"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        Visible
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={noBorder}
+                        onClick={() =>
+                          onUpdateNode({ borderColor: "transparent", borderWidth: 0 })
+                        }
+                        className={`flex-1 rounded-[3px] py-1 text-[11px] font-medium cursor-pointer transition ${
+                          noBorder
+                            ? "bg-card text-foreground shadow-xs"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        No border (transparent)
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <div className="flex justify-between text-[11px] text-muted-foreground">
+                          <span>Width</span>
+                          <span className="font-mono">{noBorder ? "0px" : `${node.borderWidth}px`}</span>
+                        </div>
+                        <input
+                          aria-label="Border width"
+                          type="range"
+                          min={0}
+                          max={8}
+                          step={0.5}
+                          value={noBorder ? 0 : node.borderWidth}
+                          onChange={(e) => {
+                            const w = Number(e.target.value);
+                            onUpdateNode(
+                              w === 0
+                                ? { borderWidth: 0, borderColor: "transparent" }
+                                : {
+                                    borderWidth: w,
+                                    borderColor:
+                                      borderCol === "" || borderCol === "transparent" || borderCol === "none"
+                                        ? "#27272a"
+                                        : node.borderColor,
+                                  },
+                            );
+                          }}
+                          className="w-full accent-primary"
+                        />
+                      </div>
+                      <div>
+                        <div className="flex justify-between text-[11px] text-muted-foreground">
+                          <span>Radius</span>
+                          <span className="font-mono">{node.borderRadius}px</span>
+                        </div>
+                        <input
+                          aria-label="Corner radius"
+                          type="range"
+                          min={0}
+                          max={80}
+                          value={node.borderRadius}
+                          onChange={(e) => onUpdateNode({ borderRadius: Number(e.target.value) })}
+                          className="w-full accent-primary"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="flex justify-between text-[11px] text-muted-foreground">
+                        <span>Glow</span>
+                        <span className="font-mono">{node.shadowGlow}%</span>
+                      </div>
+                      <input
+                        aria-label="Glow intensity"
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={node.shadowGlow}
+                        onChange={(e) => onUpdateNode({ shadowGlow: Number(e.target.value) })}
+                        className="w-full accent-primary"
+                      />
+                    </div>
+
+                    {!noBorder && (
+                      <label className="flex items-center justify-between text-[11px] text-foreground cursor-pointer">
+                        <span>Dashed border</span>
+                        <input
+                          type="checkbox"
+                          checked={node.borderDashed}
+                          onChange={(e) => onUpdateNode({ borderDashed: e.target.checked })}
+                          className="h-3.5 w-3.5 accent-primary"
+                        />
+                      </label>
+                    )}
+
+                    <SwatchRow
+                      value={noBorder ? "transparent" : node.borderColor}
+                      allowNone
+                      onChange={(borderColor) =>
+                        onUpdateNode(
+                          borderColor === "transparent"
+                            ? { borderColor: "transparent", borderWidth: 0 }
+                            : { borderColor, borderWidth: node.borderWidth > 0 ? node.borderWidth : 1 },
+                        )
+                      }
+                      label="Border Color"
+                    />
+                  </div>
+                );
+              })()}
             </Section>
           </>
         )}

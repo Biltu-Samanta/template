@@ -480,12 +480,16 @@ export function renderLinkNodeSvg(
   }
 
   let inner = "";
+  const borderCol = (node.borderColor || "").trim().toLowerCase();
+  const explicitNoBorder =
+    node.borderWidth <= 0 || borderCol === "" || borderCol === "transparent" || borderCol === "none";
   if (style === "icon_only") {
     const iconSz = Math.max(14, Math.min(w, h) * 0.52);
     const ix = (w - iconSz) / 2;
     const iy = (h - iconSz) / 2;
+    const iconStroke = explicitNoBorder ? `stroke="none"` : strokeAttr;
     inner =
-      `<rect width="${w}" height="${h}" rx="${r}" fill="${fillRef}" ${strokeAttr || `stroke="${esc(iconCol)}" stroke-opacity="0.55" stroke-width="1.2"`}/>` +
+      `<rect width="${w}" height="${h}" rx="${r}" fill="${fillRef}" ${iconStroke}/>` +
       `<g transform="translate(${ix.toFixed(1)},${iy.toFixed(1)}) scale(${(iconSz / 24).toFixed(3)})">${iconMarkup}</g>`;
   } else if (style === "card") {
     const iconBox = Math.min(36, Math.max(24, h - 22));
@@ -519,10 +523,11 @@ export function renderLinkNodeSvg(
     const ix = 11;
     const iy = (h - iconSz) / 2;
     const tx = ix + iconSz + 9;
-    const pillStroke =
-      style === "neon"
+    const pillStroke = explicitNoBorder
+      ? `stroke="none"`
+      : style === "neon"
         ? `stroke="${esc(iconCol)}" stroke-width="1.5"`
-        : strokeAttr || `stroke="${esc(iconCol)}" stroke-opacity="0.42" stroke-width="1"`;
+        : strokeAttr;
     const neonSheen =
       style === "neon"
         ? `<rect width="${w}" height="${Math.max(4, h * 0.45)}" rx="${r}" fill="#ffffff" opacity="0.06"/>`

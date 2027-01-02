@@ -4,8 +4,11 @@ import {
   CONTRIBUTION_GAMES,
   DEFAULT_ANIM,
   solidFill,
+  type SceneDocument,
   type SceneNode,
 } from "@/types/scene";
+import { compileSceneSvg } from "@/lib/scene-compiler";
+import { buildFallbackProfile } from "@/lib/github.server";
 import {
   describeNodeSummary,
   getNodePreviewSpec,
@@ -318,5 +321,132 @@ describe("StudioElementPreview", () => {
     expect(describeNodeSummary(sampleNodes[6]!).preview).toContain("neon");
     expect(describeNodeSummary(sampleNodes[7]!).preview).toContain("linkedin.com");
     expect(describeNodeSummary(sampleNodes[14]!).preview).toContain("rust");
+  });
+
+  it("omits border strokes cleanly when borderColor is transparent across nodes including links", () => {
+    const doc: SceneDocument = {
+      version: 2,
+      canvas: {
+        width: 860,
+        height: 400,
+        background: solidFill("#ffffff"),
+        borderRadius: 0,
+        borderColor: "transparent",
+        borderWidth: 0,
+        showGrid: false,
+        gridColor: "#000000",
+        gridSize: 24,
+        gridOpacity: 0.1,
+        showScanlines: false,
+        scanlineOpacity: 0,
+        globalAnimationSpeed: 1,
+      },
+      nodes: [
+        {
+          ...BASE,
+          id: "sh-nb",
+          type: "shape",
+          name: "Box",
+          shapeKind: "rect",
+          borderColor: "transparent",
+          borderWidth: 2,
+        },
+        {
+          ...BASE,
+          id: "ln-nb",
+          type: "link",
+          name: "Link",
+          platform: "github",
+          label: "GitHub",
+          url: "https://github.com",
+          linkStyle: "pill",
+          iconColor: "#1d4ed8",
+          textColor: "#111827",
+          subTextColor: "#4b5563",
+          fontFamily: "sans-serif",
+          fontSize: 12,
+          showArrow: true,
+          showSubtitle: false,
+          borderColor: "transparent",
+          borderWidth: 2,
+        },
+        {
+          ...BASE,
+          id: "tx-nb",
+          type: "text",
+          name: "Note",
+          text: "No border",
+          fill: { ...solidFill("transparent"), kind: "none" },
+          fontFamily: "sans-serif",
+          fontSize: 14,
+          fontWeight: 500,
+          letterSpacing: 0,
+          lineHeight: 1.3,
+          textColor: "#111827",
+          align: "left",
+          paddingX: 0,
+          borderColor: "transparent",
+          borderWidth: 3,
+        },
+      ],
+    };
+
+    const svg = compileSceneSvg(doc, buildFallbackProfile("alex"), { animate: false });
+    expect(svg).not.toContain('stroke="transparent"');
+    expect(svg).toContain('stroke="none"');
+    const noteMatch = /data-gitskin-node="tx-nb"[\s\S]*?<\/g>/.exec(svg);
+    expect(noteMatch?.[0]).not.toContain("<rect");
+  });
+
+  it("scales logo-only tech_badge icons proportionally instead of growing only the border", () => {
+    const doc: SceneDocument = {
+      version: 2,
+      canvas: {
+        width: 400,
+        height: 300,
+        background: solidFill("#ffffff"),
+        borderRadius: 0,
+        borderColor: "transparent",
+        borderWidth: 0,
+        showGrid: false,
+        gridColor: "#000000",
+        gridSize: 24,
+        gridOpacity: 0.1,
+        showScanlines: false,
+        scanlineOpacity: 0,
+        globalAnimationSpeed: 1,
+      },
+      nodes: [
+        {
+          ...BASE,
+          id: "lg-big",
+          type: "tech_badge",
+          name: "React",
+          width: 120,
+          height: 120,
+          techId: "react",
+          label: "React",
+          displayMode: "logo",
+          logoStyle: "neon",
+          logoMotion: "static",
+          iconColor: "#61dafb",
+          iconSize: 18,
+          fontFamily: "sans-serif",
+          fontSize: 11,
+          textColor: "#111827",
+          gap: 8,
+          fill: { ...solidFill("transparent"), kind: "none" },
+          borderColor: "transparent",
+          borderWidth: 0,
+        },
+      ],
+    };
+    const svg = compileSceneSvg(doc, buildFallbackProfile("alex"), { animate: false });
+    const scaleMatch = /scale\(([0-9.]+)\)/.exec(svg);
+    const scaleVal = Number(scaleMatch?.[1] ?? 0);
+    // For 120x120 borderless logo, icon should scale ~4.0x (96px/24), not stay frozen at 0.75x (18px/24)
+    expect(scaleVal).toBeGreaterThan(3);
+    // Borderless neon logo must not emit a decorative border stroke
+    expect(svg).not.toContain('stroke-opacity="0.78"');
   });
 });

@@ -1,7 +1,7 @@
 import { studioFetch } from "@/lib/api-fetch";
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "@/components/StudioLink";
 import {
   AlignHorizontalJustifyCenter,
@@ -31,6 +31,7 @@ import {
   LayoutTemplate,
   Link2,
   Lock,
+  Magnet,
   Maximize2,
   Minus,
   Monitor,
@@ -694,6 +695,7 @@ export function ProEditor({
 
   const [zoom, setZoom] = useState(0.76);
   const [animatePreview, setAnimatePreview] = useState(true);
+  const [snapEnabled, setSnapEnabled] = useState(true);
   const [panMode, setPanMode] = useState<"idle" | "ready" | "panning">("idle");
   const [dropGhost, setDropGhost] = useState<{ x: number; y: number } | null>(null);
   const [toast, setToast] = useState<{ msg: string; canUndo?: boolean } | null>(null);
@@ -714,6 +716,12 @@ export function ProEditor({
   sceneRef.current = scene;
   const selectedIdRef = useRef(selectedId);
   selectedIdRef.current = selectedId;
+  const snapEnabledRef = useRef(snapEnabled);
+  snapEnabledRef.current = snapEnabled;
+  const pendingClearRef = useRef<{
+    boxes: { el: HTMLDivElement; resetGeometry: boolean; x: number; y: number; w: number; h: number }[];
+    svgs: { el: SVGGElement; baseTransform: string; resetAttr: boolean }[];
+  } | null>(null);
   const hasAutoFitRef = useRef(false);
   const spaceDownRef = useRef(false);
   const panRef = useRef<{
@@ -732,10 +740,15 @@ export function ProEditor({
     moveIds: string[];
     origPositions: Record<string, { x: number; y: number }>;
     origNodes: Record<string, { x: number; y: number; width: number; height: number; rotation: number }>;
+    svgNodes: Record<string, SVGGElement>;
+    baseTransforms: Record<string, string>;
+    hitboxNodes: Record<string, HTMLDivElement>;
     startClientX: number;
     startClientY: number;
     latestClientX: number;
     latestClientY: number;
+    origScrollLeft: number;
+    origScrollTop: number;
     shiftKey: boolean;
     altKey: boolean;
     origX: number;
@@ -750,6 +763,30 @@ export function ProEditor({
     rafId: number | null;
     snapshot: SceneDocument;
   } | null>(null);
+
+  // Flush post-drop GPU overrides synchronously after React paints the committed scene (zero 1-frame snap-back flash)
+  useLayoutEffect(() => {
+    const pending = pendingClearRef.current;
+    if (!pending) return;
+    pendingClearRef.current = null;
+    for (const b of pending.boxes) {
+      b.el.style.transform = "";
+      b.el.style.willChange = "";
+      if (b.resetGeometry) {
+        b.el.style.left = `${b.x}px`;
+        b.el.style.top = `${b.y}px`;
+        b.el.style.width = `${b.w}px`;
+        b.el.style.height = `${b.h}px`;
+      }
+    }
+    for (const s of pending.svgs) {
+      s.el.style.translate = "";
+      s.el.style.willChange = "";
+      if (s.resetAttr) {
+        s.el.setAttribute("transform", s.baseTransform);
+      }
+    }
+  }, [scene]);
 
   const showToast = useCallback((msg: string, canUndo = false) => {
     setToast({ msg, canUndo });
@@ -1558,10 +1595,12 @@ export function ProEditor({
     placeNode(kind, techId, { x, y }, extra);
   }
 
-  // Silky 60/120fps Pointer Engine:
-  // - Move & Resize update SVG <g data-gitskin-node> + hit-boxes directly via rAF (zero SVG re-compile mid-drag!)
-  // - 3px drag threshold prevents accidental micro-nudges on clicks
-  // - Shift locks axis (move) or aspect ratio (corner resize); Alt bypasses snapping (move) or scales from center (resize)
+  // Ultra-smooth GPU-composited Pointer Engine:
+  // - Cached SVG <g> + hitbox DOM refs (zero querySelector calls per frame!)
+  // - Move uses CSS `translate` + `will-change: transform` on GPU compositor with sub-pixel gliding (zero SVG repaint!)
+  // - Zero-flicker drop commit via useLayoutEffect([scene])
+  // - Smooth edge auto-scroll when dragging near viewport borders
+  // - Shift locks axis (move) or aspect ratio (corner resize); Alt skips snap / centers scale
   // - Space + Drag or Middle-Mouse pans canvas smoothly
   useEffect(() => {
     const clearDragVisuals = () => {
@@ -1571,29 +1610,28 @@ export function ProEditor({
       delete document.body.dataset["studioDrag"];
     };
 
-    const getSvgNode = (nodeId: string): SVGGElement | null =>
-      canvasRef.current?.querySelector(`[data-gitskin-node="${CSS.escape(nodeId)}"]`) ?? null;
-
-    const resetNodeTransforms = (it: NonNullable<typeof interactionRef.current>) => {
+    const resetNodeTransformsImmediate = (it: NonNullable<typeof interactionRef.current>) => {
       for (const id of it.moveIds) {
-        const box = hitboxMapRef.current.get(id);
+        const box = it.hitboxNodes[id];
+        const orig = it.origNodes[id];
         if (box) {
           box.style.transform = "";
-          if (it.kind === "resize") {
-            const orig = it.origNodes[id];
-            if (orig) {
-              box.style.left = `${orig.x}px`;
-              box.style.top = `${orig.y}px`;
-              box.style.width = `${orig.width}px`;
-              box.style.height = `${orig.height}px`;
-            }
+          box.style.willChange = "";
+          if (it.kind === "resize" && orig) {
+            box.style.left = `${orig.x}px`;
+            box.style.top = `${orig.y}px`;
+            box.style.width = `${orig.width}px`;
+            box.style.height = `${orig.height}px`;
           }
         }
-        const g = getSvgNode(id);
-        const orig = it.origNodes[id];
-        if (g && orig) {
-          const rot = orig.rotation ? ` rotate(${orig.rotation} ${orig.width / 2} ${orig.height / 2})` : "";
-          g.setAttribute("transform", `translate(${orig.x.toFixed(1)}, ${orig.y.toFixed(1)})${rot}`);
+        const g = it.svgNodes[id];
+        if (g) {
+          g.style.translate = "";
+          g.style.willChange = "";
+          if (it.kind === "resize") {
+            const base = it.baseTransforms[id];
+            if (base !== undefined) g.setAttribute("transform", base);
+          }
         }
       }
     };
@@ -1603,21 +1641,58 @@ export function ProEditor({
       if (!it) return;
       it.rafId = null;
 
-      const curZoom = Math.max(0.15, zoomRef.current);
-      const rawDx = (it.latestClientX - it.startClientX) / curZoom;
-      const rawDy = (it.latestClientY - it.startClientY) / curZoom;
-
-      // Require 3px screen movement before beginning a move drag so clicks stay crisp
+      // Require 3px screen movement before beginning a move drag so clicks stay rock-steady
       if (!it.activated) {
         if (Math.hypot(it.latestClientX - it.startClientX, it.latestClientY - it.startClientY) < 3) {
           return;
         }
         it.activated = true;
         document.body.dataset["studioDrag"] = it.kind;
+        for (const id of it.moveIds) {
+          const box = it.hitboxNodes[id];
+          if (box) box.style.willChange = "transform";
+          const g = it.svgNodes[id];
+          if (g) g.style.willChange = "transform";
+        }
       }
 
+      // Smooth viewport edge auto-scroll when dragging near the borders of .ed-stage
+      let autoScrolled = false;
+      const stage = mainRef.current;
+      if (stage) {
+        const rect = stage.getBoundingClientRect();
+        const edge = 48;
+        const maxSpeed = 16;
+        let sx = 0;
+        let sy = 0;
+        if (it.latestClientX < rect.left + edge) {
+          sx = -Math.ceil(((rect.left + edge - it.latestClientX) / edge) * maxSpeed);
+        } else if (it.latestClientX > rect.right - edge) {
+          sx = Math.ceil(((it.latestClientX - (rect.right - edge)) / edge) * maxSpeed);
+        }
+        if (it.latestClientY < rect.top + edge) {
+          sy = -Math.ceil(((rect.top + edge - it.latestClientY) / edge) * maxSpeed);
+        } else if (it.latestClientY > rect.bottom - edge) {
+          sy = Math.ceil(((it.latestClientY - (rect.bottom - edge)) / edge) * maxSpeed);
+        }
+        if (sx !== 0 || sy !== 0) {
+          const prevL = stage.scrollLeft;
+          const prevT = stage.scrollTop;
+          stage.scrollLeft = prevL + sx;
+          stage.scrollTop = prevT + sy;
+          autoScrolled = stage.scrollLeft !== prevL || stage.scrollTop !== prevT;
+        }
+      }
+
+      const curZoom = Math.max(0.15, zoomRef.current);
+      const scrollDx = stage ? stage.scrollLeft - it.origScrollLeft : 0;
+      const scrollDy = stage ? stage.scrollTop - it.origScrollTop : 0;
+      const rawDx = (it.latestClientX - it.startClientX + scrollDx) / curZoom;
+      const rawDy = (it.latestClientY - it.startClientY + scrollDy) / curZoom;
+
       const doc = sceneRef.current;
-      const snapTol = Math.min(10, Math.max(3, 6 / curZoom));
+      const snapActive = snapEnabledRef.current && !it.altKey;
+      const snapTol = Math.min(7, Math.max(2.5, 4.5 / curZoom));
       let nx = it.origX;
       let ny = it.origY;
       let nw = it.origW;
@@ -1632,10 +1707,11 @@ export function ProEditor({
           if (Math.abs(dx) >= Math.abs(dy)) dy = 0;
           else dx = 0;
         }
+        // Keep sub-pixel floating-point gliding during active drag for liquid 1:1 tracking
         nx = it.origX + dx;
         ny = it.origY + dy;
 
-        if (!it.altKey) {
+        if (snapActive) {
           const moveSet = new Set(it.moveIds);
           const xTargets: number[] = [0, doc.canvas.width / 2, doc.canvas.width];
           const yTargets: number[] = [0, doc.canvas.height / 2, doc.canvas.height];
@@ -1656,7 +1732,6 @@ export function ProEditor({
               }
             }
           }
-          if (gx === null) nx = Math.round(nx);
 
           let bestDy = snapTol + 1;
           for (const t of yTargets) {
@@ -1669,26 +1744,17 @@ export function ProEditor({
               }
             }
           }
-          if (gy === null) ny = Math.round(ny);
-        } else {
-          nx = Math.round(nx);
-          ny = Math.round(ny);
         }
 
         const deltaX = nx - it.origX;
         const deltaY = ny - it.origY;
+        const txCss = `translate3d(${deltaX}px, ${deltaY}px, 0)`;
+        const svgTranslate = `${deltaX}px ${deltaY}px`;
         for (const id of it.moveIds) {
-          const orig = it.origNodes[id];
-          const box = hitboxMapRef.current.get(id);
-          if (box) box.style.transform = `translate3d(${deltaX}px, ${deltaY}px, 0)`;
-          const g = getSvgNode(id);
-          if (g && orig) {
-            const rot = orig.rotation ? ` rotate(${orig.rotation} ${orig.width / 2} ${orig.height / 2})` : "";
-            g.setAttribute(
-              "transform",
-              `translate(${(orig.x + deltaX).toFixed(1)}, ${(orig.y + deltaY).toFixed(1)})${rot}`,
-            );
-          }
+          const box = it.hitboxNodes[id];
+          if (box) box.style.transform = txCss;
+          const g = it.svgNodes[id];
+          if (g) g.style.translate = svgTranslate;
         }
       } else if (it.handle) {
         const hnd = it.handle;
@@ -1721,7 +1787,6 @@ export function ProEditor({
         nw = Math.max(16, right - left);
         nh = Math.max(10, bottom - top);
 
-        // Shift locks aspect ratio on corner drags for smooth proportional scaling / upscaling
         if (it.shiftKey && isCorner) {
           if (nw / Math.max(1, nh) > aspect) {
             nh = Math.max(10, nw / aspect);
@@ -1738,25 +1803,20 @@ export function ProEditor({
           ny = hnd.includes("n") ? it.origY + it.origH - nh : it.origY;
         }
 
-        nx = Math.round(nx);
-        ny = Math.round(ny);
-        nw = Math.round(nw);
-        nh = Math.round(nh);
-
-        const box = hitboxMapRef.current.get(it.id);
+        const box = it.hitboxNodes[it.id];
         if (box) {
           box.style.left = `${nx}px`;
           box.style.top = `${ny}px`;
           box.style.width = `${nw}px`;
           box.style.height = `${nh}px`;
         }
-        const g = getSvgNode(it.id);
+        const g = it.svgNodes[it.id];
         const orig = it.origNodes[it.id];
         if (g && orig) {
           const sx = nw / Math.max(1, orig.width);
           const sy = nh / Math.max(1, orig.height);
           const rot = orig.rotation ? ` rotate(${orig.rotation} ${orig.width / 2} ${orig.height / 2})` : "";
-          g.setAttribute("transform", `translate(${nx.toFixed(1)}, ${ny.toFixed(1)}) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})${rot}`);
+          g.setAttribute("transform", `translate(${nx.toFixed(2)}, ${ny.toFixed(2)}) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})${rot}`);
         }
       }
 
@@ -1789,8 +1849,13 @@ export function ProEditor({
         liveHudRef.current.style.transform = `scale(${inv})`;
         liveHudRef.current.textContent =
           it.kind === "resize"
-            ? `${nw} × ${nh}`
-            : `${nx}, ${ny}`;
+            ? `${Math.round(nw)} × ${Math.round(nh)}`
+            : `${Math.round(nx)}, ${Math.round(ny)}`;
+      }
+
+      // Continue scrolling smoothly while cursor rests near a viewport edge
+      if (autoScrolled && it.rafId === null) {
+        it.rafId = requestAnimationFrame(runFrame);
       }
     };
 
@@ -1827,17 +1892,52 @@ export function ProEditor({
       }
       if (it.activated) {
         runFrame();
-        const finalX = it.curX;
-        const finalY = it.curY;
-        const finalW = it.curW;
-        const finalH = it.curH;
+        // Cancel any trailing auto-scroll rAF queued by runFrame
+        if (it.rafId !== null) {
+          cancelAnimationFrame(it.rafId);
+          it.rafId = null;
+        }
+        const finalX = Math.round(it.curX);
+        const finalY = Math.round(it.curY);
+        const finalW = Math.round(it.curW);
+        const finalH = Math.round(it.curH);
         const moved =
           finalX !== it.origX ||
           finalY !== it.origY ||
           finalW !== it.origW ||
           finalH !== it.origH;
-        resetNodeTransforms(it);
         if (moved) {
+          // Defer clearing GPU transforms until useLayoutEffect([scene]) paints the updated coordinates
+          pendingClearRef.current = {
+            boxes: it.moveIds
+              .map((id) => {
+                const el = it.hitboxNodes[id];
+                const orig = it.origNodes[id];
+                if (!el || !orig) return null;
+                return {
+                  el,
+                  resetGeometry: it.kind === "resize",
+                  x: finalX,
+                  y: finalY,
+                  w: finalW,
+                  h: finalH,
+                };
+              })
+              .filter((x): x is NonNullable<typeof x> => x !== null),
+            svgs: it.moveIds
+              .map((id) => {
+                const el = it.svgNodes[id];
+                const orig = it.origNodes[id];
+                if (!el || !orig) return null;
+                const rot = orig.rotation ? ` rotate(${orig.rotation} ${finalW / 2} ${finalH / 2})` : "";
+                return {
+                  el,
+                  baseTransform: `translate(${finalX.toFixed(1)}, ${finalY.toFixed(1)})${rot}`,
+                  resetAttr: it.kind === "resize",
+                };
+              })
+              .filter((x): x is NonNullable<typeof x> => x !== null),
+          };
           const deltaX = finalX - it.origX;
           const deltaY = finalY - it.origY;
           setHistory((h) => [...h.slice(-24), it.snapshot]);
@@ -1851,11 +1951,32 @@ export function ProEditor({
                   return { ...n, x: origP.x + deltaX, y: origP.y + deltaY } as SceneNode;
                 }
               }
+              if (n.id === it.id && it.kind === "resize" && n.type === "tech_badge") {
+                const factor =
+                  n.displayMode === "logo"
+                    ? Math.min(finalW / Math.max(1, it.origW), finalH / Math.max(1, it.origH))
+                    : finalH / Math.max(1, it.origH);
+                const nextIconSize = Math.max(12, Math.min(180, Math.round(n.iconSize * factor)));
+                const nextFontSize = Math.max(8, Math.min(64, Math.round(n.fontSize * factor)));
+                const nextGap = Math.max(2, Math.min(36, Math.round(n.gap * factor)));
+                return {
+                  ...n,
+                  x: finalX,
+                  y: finalY,
+                  width: finalW,
+                  height: finalH,
+                  iconSize: nextIconSize,
+                  fontSize: nextFontSize,
+                  gap: nextGap,
+                } as SceneNode;
+              }
               return n.id === it.id
                 ? ({ ...n, x: finalX, y: finalY, width: finalW, height: finalH } as SceneNode)
                 : n;
             }),
           }));
+        } else {
+          resetNodeTransformsImmediate(it);
         }
       }
       interactionRef.current = null;
@@ -4059,6 +4180,9 @@ export function ProEditor({
                             : [node];
                           const origPositions: Record<string, { x: number; y: number }> = {};
                           const origNodes: Record<string, { x: number; y: number; width: number; height: number; rotation: number }> = {};
+                          const svgNodes: Record<string, SVGGElement> = {};
+                          const baseTransforms: Record<string, string> = {};
+                          const hitboxNodes: Record<string, HTMLDivElement> = {};
                           for (const gn of groupNodes) {
                             origPositions[gn.id] = { x: gn.x, y: gn.y };
                             origNodes[gn.id] = {
@@ -4068,6 +4192,13 @@ export function ProEditor({
                               height: gn.height,
                               rotation: gn.rotation,
                             };
+                            const sg = canvasRef.current?.querySelector(`[data-gitskin-node="${CSS.escape(gn.id)}"]`) as SVGGElement | null;
+                            if (sg) {
+                              svgNodes[gn.id] = sg;
+                              baseTransforms[gn.id] = sg.getAttribute("transform") ?? "";
+                            }
+                            const hb = hitboxMapRef.current.get(gn.id);
+                            if (hb) hitboxNodes[gn.id] = hb;
                           }
                           e.currentTarget.setPointerCapture?.(e.pointerId);
                           interactionRef.current = {
@@ -4076,10 +4207,15 @@ export function ProEditor({
                             moveIds: groupNodes.map((gn) => gn.id),
                             origPositions,
                             origNodes,
+                            svgNodes,
+                            baseTransforms,
+                            hitboxNodes,
                             startClientX: e.clientX,
                             startClientY: e.clientY,
                             latestClientX: e.clientX,
                             latestClientY: e.clientY,
+                            origScrollLeft: mainRef.current?.scrollLeft ?? 0,
+                            origScrollTop: mainRef.current?.scrollTop ?? 0,
                             shiftKey: e.shiftKey,
                             altKey: e.altKey,
                             origX: node.x,
@@ -4154,6 +4290,8 @@ export function ProEditor({
                                 e.stopPropagation();
                                 e.currentTarget.setPointerCapture?.(e.pointerId);
                                 document.body.dataset["studioDrag"] = "resize";
+                                const sg = canvasRef.current?.querySelector(`[data-gitskin-node="${CSS.escape(node.id)}"]`) as SVGGElement | null;
+                                const hb = hitboxMapRef.current.get(node.id);
                                 interactionRef.current = {
                                   kind: "resize",
                                   handle: hnd,
@@ -4169,10 +4307,15 @@ export function ProEditor({
                                       rotation: node.rotation,
                                     },
                                   },
+                                  svgNodes: sg ? { [node.id]: sg } : {},
+                                  baseTransforms: sg ? { [node.id]: sg.getAttribute("transform") ?? "" } : {},
+                                  hitboxNodes: hb ? { [node.id]: hb } : {},
                                   startClientX: e.clientX,
                                   startClientY: e.clientY,
                                   latestClientX: e.clientX,
                                   latestClientY: e.clientY,
+                                  origScrollLeft: mainRef.current?.scrollLeft ?? 0,
+                                  origScrollTop: mainRef.current?.scrollTop ?? 0,
                                   shiftKey: e.shiftKey,
                                   altKey: e.altKey,
                                   origX: node.x,
@@ -4214,6 +4357,15 @@ export function ProEditor({
               <button type="button" title="Reset zoom to 100% (Ctrl+1)" onClick={() => applyZoom(1)} className="w-11 rounded-[4px] py-0.5 text-center font-mono text-foreground hover:bg-muted cursor-pointer">{Math.round(zoom * 100)}%</button>
               <button aria-label="Zoom in" title="Zoom in (Ctrl++)" onClick={() => applyZoom(zoomRef.current * 1.15)} className="ed-icon"><Plus className="h-3.5 w-3.5" /></button>
               <button onClick={fitZoom} title="Fit canvas (Ctrl+0)" className="ed-chip"><Maximize2 className="h-3 w-3" /> Fit</button>
+              <button
+                type="button"
+                aria-pressed={snapEnabled}
+                onClick={() => setSnapEnabled((s) => !s)}
+                title={snapEnabled ? "Snap guides ON (click for free glide)" : "Free glide ON (click to enable snap)"}
+                className="ed-chip"
+              >
+                <Magnet className="h-3 w-3" /> {snapEnabled ? "Snap" : "Free"}
+              </button>
             </div>
             <span className="hidden whitespace-nowrap pr-1 text-[11px] text-muted-foreground min-[1400px]:inline">Hold Space to pan · Shift locks axis/ratio · Alt skips snap / centers scale</span>
           </div>
